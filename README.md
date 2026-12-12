@@ -87,8 +87,8 @@ Inputs:
 | `publish_release` | `yes` (default) publishes a GitHub Release tagged `build-<n>` with the IPA, its SHA256 and the dSYMs. `no` only uploads the workflow artifact. |
 | `build_number` | Override the build number. Empty means `git rev-list --count HEAD` + `build_number_offset`, exactly as upstream. |
 
-A push to `master` also builds and uploads the artifact (but publishes no Release), so the fork
-cannot drift into a non-building state.
+A build is always an explicit action: this fork does not run the pipeline on every push, so a
+commit cannot consume an hour of runner time (or publish a Release) by accident.
 
 What the run does, in order:
 
