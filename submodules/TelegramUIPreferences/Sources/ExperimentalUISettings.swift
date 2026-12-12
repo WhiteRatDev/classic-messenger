@@ -159,16 +159,20 @@ public struct ExperimentalUISettings: Codable, Equatable {
             experimentalCompatibility: false,
             enableDebugDataDisplay: false,
             fakeGlass: false,
-            compressedEmojiCache: false,
+            // Classic Messenger defaults, tuned for the iPhone 8 Plus (A11, 3 GB RAM):
+            // keep emoji in a compressed cache, and skip the background thumbnail animation plus the
+            // on-device image-analysis and language-recognition passes, which cost CPU and memory on
+            // every photo. All four stay reachable from Debug Settings.
+            compressedEmojiCache: true,
             localTranscription: false,
             enableReactionOverrides: false,
             browserExperiment: false,
             accountReactionEffectOverrides: [],
             accountStickerEffectOverrides: [],
             disableQuickReaction: false,
-            disableLanguageRecognition: false,
-            disableImageContentAnalysis: false,
-            disableBackgroundAnimation: false,
+            disableLanguageRecognition: true,
+            disableImageContentAnalysis: true,
+            disableBackgroundAnimation: true,
             logLanguageRecognition: false,
             storiesExperiment: false,
             storiesJpegExperiment: false,
