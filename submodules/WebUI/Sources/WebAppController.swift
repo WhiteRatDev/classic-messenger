@@ -17,6 +17,8 @@ import PhotoResources
 import MediaResources
 import LegacyComponents
 import UrlHandling
+import ClassicMessengerPolicy
+import AlertUI
 import MoreHeaderButton
 import BotPaymentsUI
 import PromptUI
@@ -4683,6 +4685,21 @@ public func standaloneWebAppController(
     verifyAgeCompletion: ((Int) -> Void)? = nil,
     onControllerCreated: @escaping (WebAppController) -> Void = { _ in }
 ) -> ViewController {
+    // Classic Messenger: this factory is the only place a `WebAppController` is built, so refusing
+    // here refuses every route into a Mini App (chat buttons, bot profiles, settings rows, attach
+    // menu). The callers that check `ClassicMessengerPolicy.blocksLaunch` themselves only do so to
+    // avoid fetching an app's URL first; this is the last line.
+    if ClassicMessengerPolicy.blocksLaunch(.webApp) {
+        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        return textAlertController(
+            context: context,
+            updatedPresentationData: updatedPresentationData,
+            title: nil,
+            text: ClassicMessengerPolicy.miniAppsDisabledText,
+            actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})]
+        )
+    }
+
     let controller = AttachmentController(
         context: context,
         updatedPresentationData: updatedPresentationData,

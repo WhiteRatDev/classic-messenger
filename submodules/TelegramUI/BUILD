@@ -232,6 +232,7 @@ swift_library(
         "//submodules/ShareItems/Impl:ShareItemsImpl",
         "//submodules/SettingsUI:SettingsUI",
         "//submodules/UrlHandling:UrlHandling",
+        "//submodules/ClassicMessengerPolicy:ClassicMessengerPolicy",
         "//submodules/HexColor:HexColor",
         "//submodules/QrCode:QrCode",
         "//submodules/WallpaperResources:WallpaperResources",

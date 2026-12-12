@@ -21,6 +21,7 @@ import LegacyCamera
 import LegacyMediaPickerUI
 import LocationUI
 import WebUI
+import ClassicMessengerPolicy
 import UndoUI
 import ICloudResources
 import PhoneNumberFormat
@@ -1018,6 +1019,14 @@ extension ChatControllerImpl {
                         }
                         return true
                     case let .app(bot):
+                        // Classic Messenger: attachment-menu bots are Mini Apps. Refuse before the
+                        // WebAppController is built (this is the second construction site, the first
+                        // being `standaloneWebAppController`).
+                        if ClassicMessengerPolicy.blocksLaunch(.webApp) {
+                            let presentationData = strongSelf.presentationData
+                            strongSelf.present(textAlertController(context: strongSelf.context, updatedPresentationData: strongSelf.updatedPresentationData, title: nil, text: ClassicMessengerPolicy.miniAppsDisabledText, actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})]), in: .window(.root))
+                            return true
+                        }
                         if let peer = strongSelf.presentationInterfaceState.renderedPeer?.peer {
                             var payload: String?
                             var fromAttachMenu = true

@@ -14,6 +14,7 @@ import UndoUI
 import UrlHandling
 import TelegramPresentationData
 import ChatInterfaceState
+import ClassicMessengerPolicy
 
 func openWebAppImpl(
     context: AccountContext,
@@ -39,6 +40,22 @@ func openWebAppImpl(
     /// what surfaces with no inline affordance (reply keyboard, pinned-message panel) rely on.
     progress: Promise<Bool>? = nil
 ) {
+    // Classic Messenger: Mini Apps are disabled. This function is the funnel every in-chat web app
+    // button, bot "Open" button and profile shortcut goes through, so the refusal happens here
+    // before any network request for the app's URL is made.
+    if ClassicMessengerPolicy.blocksLaunch(.webApp) {
+        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        let controller = textAlertController(
+            context: context,
+            updatedPresentationData: updatedPresentationData,
+            title: nil,
+            text: ClassicMessengerPolicy.miniAppsDisabledText,
+            actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})]
+        )
+        parentController.present(controller, in: .window(.root))
+        return
+    }
+
     if context.isFrozen {
         parentController.push(context.sharedContext.makeAccountFreezeInfoScreen(context: context))
         return
@@ -741,6 +758,22 @@ public extension ChatControllerImpl {
     }
     
     internal static func presentBotApp(context: AccountContext, parentController: ViewController, botApp: BotApp?, botPeer: EnginePeer, payload: String?, mode: ResolvedStartAppMode, isOnramp: Bool = false, willOpen: @escaping () -> Void = {}, opened: @escaping () -> Void = {}, concealed: Bool = false, commit: @escaping () -> Void = {}) {
+        // Classic Messenger: a bot app is a Mini App. Refuse before resolving or fetching its URL,
+        // so that `t.me/<bot>/<app>` links, "Open app" buttons and profile shortcuts all stop here.
+        if ClassicMessengerPolicy.blocksLaunch(.botApp) {
+            let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+            let controller = textAlertController(
+                context: context,
+                updatedPresentationData: nil,
+                title: nil,
+                text: ClassicMessengerPolicy.miniAppsDisabledText,
+                actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})]
+            )
+            parentController.present(controller, in: .window(.root))
+            commit()
+            return
+        }
+
         let chatController = parentController as? ChatControllerImpl
         let peerId: EnginePeer.Id
         let threadId = chatController?.chatLocation.threadId

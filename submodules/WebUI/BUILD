@@ -26,6 +26,8 @@ swift_library(
         "//submodules/ShimmerEffect:ShimmerEffect",
         "//submodules/LegacyComponents:LegacyComponents",
         "//submodules/UrlHandling:UrlHandling",
+        "//submodules/AlertUI:AlertUI",
+        "//submodules/ClassicMessengerPolicy:ClassicMessengerPolicy",
         "//submodules/MoreButtonNode:MoreButtonNode",
         "//submodules/TelegramUI/Components/MoreHeaderButton",
         "//submodules/BotPaymentsUI:BotPaymentsUI",

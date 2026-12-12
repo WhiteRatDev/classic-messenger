@@ -14,6 +14,7 @@ import BrowserUI
 import OverlayStatusController
 import PresentationDataUtils
 import UrlWhitelist
+import ClassicMessengerPolicy
 import OpenUserGeneratedUrl
 import DebugSettingsUI
 import MessageWidget
@@ -380,6 +381,24 @@ func openExternalUrlImpl(context: AccountContext, urlContext: OpenURLContext, ur
 }
 
 private func openCheckedExternalUrl(context: AccountContext, urlContext: OpenURLContext, url: String, forceExternal: Bool, presentationData: PresentationData, navigationController: NavigationController?, dismissInput: @escaping () -> Void) {
+    // Classic Messenger: every incoming link — a tap in a chat, a notification, a deep link from
+    // another app — reaches the router through here. Judge it before it can reach Safari, another
+    // application or Telegram's resolver, and fail closed.
+    switch ClassicMessengerPolicy.evaluateExternalUrl(url, appScheme: context.sharedContext.applicationBindings.appSpecificScheme) {
+    case .allow:
+        break
+    case let .block(reason):
+        let controller = textAlertController(
+            context: context,
+            updatedPresentationData: nil,
+            title: nil,
+            text: ClassicMessengerPolicy.blockedText(for: reason),
+            actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})]
+        )
+        context.sharedContext.presentGlobalController(controller, nil)
+        return
+    }
+
     if forceExternal || url.lowercased().hasPrefix("tel:") || url.lowercased().hasPrefix("calshow:") {
         if url.lowercased().hasPrefix("tel:+888") {
             context.sharedContext.presentGlobalController(textAlertController(context: context, title: nil, text: presentationData.strings.Conversation_CantPhoneCallAnonymousNumberError, actions: [

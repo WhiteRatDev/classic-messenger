@@ -30,6 +30,7 @@ import UndoUI
 import TelegramCallsUI
 import TelegramNotices
 import GameUI
+import ClassicMessengerPolicy
 import ScreenCaptureDetection
 import GalleryUI
 import OpenInExternalAppUI
@@ -3279,6 +3280,14 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                             if isGame {
                                 let openBot: () -> Void = {
                                     guard let strongSelf = self else {
+                                        return
+                                    }
+                                    
+                                    // Classic Messenger: games are Web Apps, so playing one is refused
+                                    // even though the bot's game message and its sharing flow stay.
+                                    if ClassicMessengerPolicy.blocksLaunch(.game) {
+                                        let presentationData = strongSelf.presentationData
+                                        strongSelf.present(textAlertController(context: strongSelf.context, updatedPresentationData: strongSelf.updatedPresentationData, title: nil, text: ClassicMessengerPolicy.miniAppsDisabledText, actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})]), in: .window(.root))
                                         return
                                     }
                                     
