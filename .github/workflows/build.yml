@@ -1,109 +1,453 @@
-name: CI
+name: Build Classic Messenger IPA
+
+# The only build path for Classic Messenger: a GitHub-hosted macOS arm64 runner, the upstream
+# Make.py/Bazel pipeline, and the fake (unsigned) codesigning material committed in
+# build-system/fake-codesigning. A push builds and uploads the IPA as a workflow artifact; a manual
+# run can also publish a GitHub Release.
+#
+# The runner label follows versions.json: xcode-27 carries Xcode 27.1 (the repository's "xcode"
+# version) and Bazel 9.x, and is free for public repositories.
 
 on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Publish a GitHub Release with the IPA and its dSYMs"
+        type: choice
+        options:
+          - "no"
+          - "yes"
+        default: "yes"
+      build_number:
+        description: "Build number (empty: commit count + build_number_offset)"
+        required: false
+        type: string
+        default: ""
   push:
     branches: [ master ]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "LICENSE"
 
-  workflow_dispatch:
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  # Creating the Release and uploading its assets.
+  contents: write
+
+env:
+  # Both paths are outside GITHUB_WORKSPACE on purpose. They are stable from run to run, so the
+  # source paths compiled into the binary and Bazel's action keys do not change between builds.
+  SOURCE_DIR: /Users/Shared/classic-messenger
+  BAZEL_USER_ROOT: /private/var/tmp/_bazel_classic_messenger
+  # Bump to throw the caches away after a toolchain or build-system change.
+  CACHE_VERSION: v1
 
 jobs:
-  build:
-    runs-on: macos-13
-
+  policy-tests:
+    name: Mini Apps and URL policy tests
+    runs-on: xcode-27
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v2
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Select the Xcode version from versions.json
+        run: |
+          set -euo pipefail
+          XCODE_VERSION="$(python3 -c 'import json; print(json.load(open("versions.json"))["xcode"])')"
+          XCODE_PATH="/Applications/Xcode_${XCODE_VERSION}.app"
+          if [[ ! -d "$XCODE_PATH" ]]; then
+            echo "::error::Xcode ${XCODE_VERSION} is not installed on this runner image. Installed:"
+            ls -1 /Applications | grep -i '^Xcode' || true
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE_PATH/Contents/Developer"
+          xcodebuild -version
+          swift --version
+
+      # The same XCTest suite Bazel builds as //submodules/ClassicMessengerPolicy:ClassicMessengerPolicyTests.
+      # SwiftPM takes seconds, so a policy regression fails here instead of 90 minutes into the build.
+      - name: Run the ClassicMessengerPolicy tests
+        working-directory: submodules/ClassicMessengerPolicy
+        run: swift test --parallel
+
+  build:
+    name: Build, verify and upload the IPA
+    needs: policy-tests
+    runs-on: xcode-27
+    # A cold Bazel build of the whole app is long; the ceiling leaves room for the caches and the
+    # artifact upload on top of the compile.
+    timeout-minutes: 350
+    steps:
+      - name: Check out the repository and every submodule
+        uses: actions/checkout@v4
         with:
-          submodules: 'recursive'
-          fetch-depth: '0'
+          submodules: recursive
+          # `git rev-list --count HEAD` is the build number, and Bazel reads the version from git.
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Set active Xcode path
+      - name: Check that every submodule was resolved
         run: |
-          XCODE_VERSION=$(cat versions.json | python3 -c 'import json,sys;obj=json.load(sys.stdin);print(obj["xcode"]);')
-          sudo xcode-select -s /Applications/Xcode_$XCODE_VERSION.app/Contents/Developer
+          set -euo pipefail
+          MISSING="$(git submodule status --recursive | grep '^-' || true)"
+          if [[ -n "$MISSING" ]]; then
+            echo "::error::These submodules are not checked out:"
+            echo "$MISSING"
+            echo "Check .gitmodules: a relative url= resolves against the fork, not against upstream."
+            exit 1
+          fi
+          git submodule status --recursive | wc -l
 
-      - name: Create canonical source directory
+      - name: Select the Xcode version from versions.json
         run: |
-          set -x
+          set -euo pipefail
+          XCODE_VERSION="$(python3 -c 'import json; print(json.load(open("versions.json"))["xcode"])')"
+          XCODE_PATH="/Applications/Xcode_${XCODE_VERSION}.app"
+          if [[ ! -d "$XCODE_PATH" ]]; then
+            echo "::error::Xcode ${XCODE_VERSION} is not installed on this runner image. Installed:"
+            ls -1 /Applications | grep -i '^Xcode' || true
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE_PATH/Contents/Developer"
+          xcodebuild -version
+          sw_vers
+
+      # --- Caches -------------------------------------------------------------------------------
+      # The runner is a fresh VM every time. These three caches only make a rebuild cheaper; Bazel
+      # keys everything by content, so a stale entry is never mistaken for a hit.
+
+      - name: Cache the pinned Bazel binary
+        uses: actions/cache@v4
+        with:
+          path: build-input/bazel-*-darwin-arm64
+          key: bazel-binary-${{ env.CACHE_VERSION }}-${{ hashFiles('versions.json') }}-arm64
+
+      - name: Cache Bazel's repository and action caches
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.BAZEL_USER_ROOT }}/cache
+          key: bazel-state-${{ env.CACHE_VERSION }}-${{ hashFiles('versions.json', 'MODULE.bazel', 'MODULE.bazel.lock') }}
+          restore-keys: |
+            bazel-state-${{ env.CACHE_VERSION }}-
+
+      - name: Restore the Bazel disk cache directory
+        uses: actions/cache@v4
+        with:
+          path: /Users/runner/classic-messenger-bazel-disk-cache
+          key: bazel-disk-${{ env.CACHE_VERSION }}-${{ hashFiles('versions.json', 'MODULE.bazel', 'MODULE.bazel.lock') }}
+          restore-keys: |
+            bazel-disk-${{ env.CACHE_VERSION }}-
+
+      # --- Build configuration ------------------------------------------------------------------
+
+      - name: Copy the source to a stable path
+        run: |
+          set -euo pipefail
           sudo mkdir -p /Users/Shared
-          cp -R $GITHUB_WORKSPACE /Users/Shared/
-          mv /Users/Shared/$(basename $GITHUB_WORKSPACE) /Users/Shared/telegram-ios
+          sudo rm -rf "$SOURCE_DIR"
+          sudo cp -R "$GITHUB_WORKSPACE" "$SOURCE_DIR"
+          sudo chown -R "$(id -u):$(id -g)" "$SOURCE_DIR"
 
-      - name: Build the App
+      - name: Compute the version and the build number
+        id: version
+        env:
+          BUILD_NUMBER_INPUT: ${{ inputs.build_number }}
         run: |
-          set -x
+          set -euo pipefail
+          cd "$SOURCE_DIR"
+          APP_VERSION="$(python3 -c 'import json; print(json.load(open("versions.json"))["app"])')"
+          if [[ -n "${BUILD_NUMBER_INPUT:-}" ]]; then
+            BUILD_NUMBER="$BUILD_NUMBER_INPUT"
+          else
+            BUILD_NUMBER="$(( $(git rev-list --count HEAD) + $(cat build_number_offset) ))"
+          fi
+          if ! [[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "::error::'$BUILD_NUMBER' is not a build number."
+            exit 1
+          fi
+          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
+          echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "Classic Messenger $APP_VERSION ($BUILD_NUMBER)"
 
-          # source code paths are included in the final binary, so we need to make them stable across builds
-          SOURCE_DIR=/Users/Shared/telegram-ios
+      # Telegram's committed build-system/appstore-configuration.json carries the team's API
+      # credentials. Override them when the repository has its own secrets; never print either
+      # value. The generated file lives in build-input/ and is not committed.
+      - name: Write the build configuration
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: |
+          set -euo pipefail
+          cd "$SOURCE_DIR"
+          python3 - <<'PY'
+          import json
+          import os
+          import pathlib
 
-          # use canonical bazel root
-          BAZEL_USER_ROOT="/private/var/tmp/_bazel_containerhost"
+          source = pathlib.Path("build-system/appstore-configuration.json")
+          target = pathlib.Path("build-input/classic-messenger-configuration.json")
+          configuration = json.loads(source.read_text())
 
-          cd $SOURCE_DIR
+          api_id = os.environ.get("TELEGRAM_API_ID", "").strip()
+          api_hash = os.environ.get("TELEGRAM_API_HASH", "").strip()
+          if api_id and api_hash:
+              configuration["api_id"] = api_id
+              configuration["api_hash"] = api_hash
+              print("Using TELEGRAM_API_ID / TELEGRAM_API_HASH from the repository secrets.")
+          else:
+              print("TELEGRAM_API_ID / TELEGRAM_API_HASH are not configured; using the credentials committed in build-system/appstore-configuration.json.")
 
-          BUILD_NUMBER_OFFSET="$(cat build_number_offset)"
+          target.parent.mkdir(parents=True, exist_ok=True)
+          target.write_text(json.dumps(configuration, indent="\t") + "\n")
+          print("bundle_id: {}".format(configuration["bundle_id"]))
+          PY
 
-          export APP_VERSION=$(cat versions.json | python3 -c 'import json,sys;obj=json.load(sys.stdin);print(obj["app"]);')
-          export COMMIT_COUNT=$(git rev-list --count HEAD)
-          export COMMIT_COUNT="$(($COMMIT_COUNT+$BUILD_NUMBER_OFFSET))"
-          export BUILD_NUMBER="$COMMIT_COUNT"
-          echo "BUILD_NUMBER=$(echo $BUILD_NUMBER)" >> $GITHUB_ENV
-          echo "APP_VERSION=$(echo $APP_VERSION)" >> $GITHUB_ENV
-
+      - name: Import the fake codesigning certificates
+        working-directory: ${{ env.SOURCE_DIR }}
+        run: |
+          set -euo pipefail
           python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
+
+      # --- Build -------------------------------------------------------------------------------
+
+      - name: Build the app (release_arm64)
+        working-directory: ${{ env.SOURCE_DIR }}
+        run: |
+          set -euo pipefail
           python3 -u build-system/Make/Make.py \
             --bazelUserRoot="$BAZEL_USER_ROOT" \
             build \
-            --configurationPath="build-system/appstore-configuration.json" \
+            --configurationPath="build-input/classic-messenger-configuration.json" \
             --codesigningInformationPath=build-system/fake-codesigning \
             --configuration=release_arm64 \
-            --buildNumber="$BUILD_NUMBER"
+            --buildNumber="$BUILD_NUMBER" \
+            --cacheDir="/Users/runner/classic-messenger-bazel-disk-cache" \
+            --outputBuildArtifactsPath=build/artifacts
 
-          # collect ipa
-          OUTPUT_PATH="build/artifacts"
-          rm -rf "$OUTPUT_PATH"
-          mkdir -p "$OUTPUT_PATH"
-          for f in bazel-out/applebin_ios-ios_arm*-opt-ST-*/bin/Telegram/Telegram.ipa; do
-            cp "$f" $OUTPUT_PATH/
-          done
+      # --- Verification ------------------------------------------------------------------------
+      # Everything below inspects the .ipa that was actually produced. A failure here is a failure
+      # of the deliverable, not of the build.
 
-          # collect dsym
-          mkdir -p build/DSYMs
-          for f in bazel-out/applebin_ios-ios_arm*-opt-ST-*/bin/Telegram/*.dSYM; do
-            cp -R "$f" build/DSYMs/
-          done
-          zip -r "./$OUTPUT_PATH/Telegram.DSYMs.zip" build/DSYMs 1>/dev/null
+      - name: Verify the IPA
+        working-directory: ${{ env.SOURCE_DIR }}
+        run: |
+          set -euo pipefail
 
-      - name: Create Release
-        id: create_release
-        uses: actions/create-release@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IPA="build/artifacts/Telegram.ipa"
+          if [[ ! -f "$IPA" ]]; then
+            echo "::error::The build produced no IPA at $IPA."
+            ls -R build/artifacts 2>/dev/null || true
+            exit 1
+          fi
+
+          rm -rf build/verify
+          mkdir -p build/verify
+          unzip -q "$IPA" -d build/verify
+
+          APP="$(find build/verify/Payload -maxdepth 1 -name '*.app' -print -quit)"
+          if [[ -z "$APP" ]]; then
+            echo "::error::The IPA has no Payload/*.app."
+            exit 1
+          fi
+          BIN="$APP/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")"
+          echo "App bundle: $APP"
+
+          FAILED=0
+          expect() {
+            local actual
+            actual="$(/usr/libexec/PlistBuddy -c "Print :$1" "$APP/Info.plist" 2>/dev/null || echo '<missing>')"
+            if [[ "$actual" == "$2" ]]; then
+              echo "  ok  $1 = $actual"
+            else
+              echo "::error::$1 is '$actual', expected '$2'"
+              FAILED=1
+            fi
+          }
+
+          echo "Info.plist:"
+          expect CFBundleIdentifier ph.telegra.Telegraph
+          expect CFBundleDisplayName "Classic Messenger"
+          expect CFBundleShortVersionString "$APP_VERSION"
+          expect CFBundleVersion "$BUILD_NUMBER"
+
+          echo "Architecture:"
+          ARCHITECTURES="$(lipo -info "$BIN")"
+          echo "  $ARCHITECTURES"
+          case "$ARCHITECTURES" in
+            *arm64*) ;;
+            *)
+              echo "::error::The app binary is not arm64."
+              FAILED=1
+              ;;
+          esac
+          case "$ARCHITECTURES" in
+            *x86_64*)
+              echo "::error::The app binary contains x86_64; this is not an arm64-only release build."
+              FAILED=1
+              ;;
+          esac
+
+          echo "Deployment target:"
+          MINIMUM_OS="$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist" 2>/dev/null || true)"
+          echo "  MinimumOSVersion = ${MINIMUM_OS:-<absent>}"
+          if [[ "$MINIMUM_OS" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+            MAJOR="${MINIMUM_OS%%.*}"
+            MINOR="${MINIMUM_OS#*.}"
+            MINOR="${MINOR%%.*}"
+            if [[ "$MAJOR" -gt 16 ]] || { [[ "$MAJOR" -eq 16 ]] && [[ "$MINOR" -gt 7 ]]; }; then
+              echo "::error::MinimumOSVersion $MINIMUM_OS is above the target iOS 16.7.15."
+              FAILED=1
+            else
+              echo "  ok  installable on the target iOS 16.7.15"
+            fi
+          else
+            echo "::error::The app declares no usable MinimumOSVersion."
+            FAILED=1
+          fi
+
+          echo "Mini Apps policy:"
+          # The refusal is a string literal of the policy module. If it is absent, the gate was not
+          # compiled into this binary whatever the app's behaviour suggests. (grep reads a file, not
+          # the pipe: with `pipefail`, `strings | grep -q` can fail on strings' SIGPIPE.)
+          strings -a "$BIN" > build/verify/strings.txt
+          if grep -q "Mini Apps are disabled" build/verify/strings.txt; then
+            echo "  ok  the Mini Apps refusal is compiled into the binary"
+          else
+            echo "::error::The Mini Apps refusal string is missing from the binary."
+            FAILED=1
+          fi
+
+          echo "Signature:"
+          codesign -dvv "$APP" 2>&1 | sed -n '1,8p' || true
+          if codesign --verify --strict "$APP" >/dev/null 2>&1; then
+            echo "  note  the signature verifies (unexpected for the fake codesigning material)"
+          else
+            echo "  note  the signature does not verify: this is the unsigned build for TrollStore Lite or AppSync Unified"
+          fi
+
+          echo "Bundled extensions:"
+          ls -1 "$APP/PlugIns" 2>/dev/null || echo "  (none)"
+
+          SIZE="$(stat -f %z "$IPA")"
+          SHA256="$(shasum -a 256 "$IPA" | awk '{print $1}')"
+          echo "IPA: $(du -h "$IPA" | awk '{print $1}') ($SIZE bytes)"
+          echo "SHA256: $SHA256"
+          echo "$SHA256  Telegram.ipa" > build/artifacts/Telegram.ipa.sha256
+          echo "IPA_SHA256=$SHA256" >> "$GITHUB_ENV"
+
+          # Make.py already archived the dSYMs next to the IPA (build/artifacts/Telegram.DSYMs.zip).
+          if [[ -f build/artifacts/Telegram.DSYMs.zip ]]; then
+            echo "dSYMs: $(du -h build/artifacts/Telegram.DSYMs.zip | awk '{print $1}')"
+          else
+            echo "::warning::No Telegram.DSYMs.zip was produced; crash symbolication will need Bazel's own dSYMs."
+          fi
+
+          {
+            echo "Classic Messenger $APP_VERSION ($BUILD_NUMBER)"
+            echo
+            echo "- Commit: $(git rev-parse HEAD)"
+            echo "- Branch: $(git rev-parse --abbrev-ref HEAD)"
+            echo "- Bundle identifier: ph.telegra.Telegraph"
+            echo "- Architecture: arm64 (device, release)"
+            echo "- MinimumOSVersion: $MINIMUM_OS"
+            echo "- IPA size: $SIZE bytes"
+            echo "- SHA256 (Telegram.ipa): $SHA256"
+            echo "- Runner: $ImageOS $ImageVersion ($RUNNER_ARCH)"
+            echo "- Xcode: $(xcodebuild -version | tr '\n' ' ')"
+            echo "- Built: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } > build/artifacts/BUILD-INFO.txt
+          cat build/artifacts/BUILD-INFO.txt
+
+          if [[ "$FAILED" != "0" ]]; then
+            echo "::error::The produced IPA does not satisfy the acceptance checks above."
+            exit 1
+          fi
+
+      - name: Write the release notes
+        working-directory: ${{ env.SOURCE_DIR }}
+        run: |
+          set -euo pipefail
+          cat > build/artifacts/RELEASE-NOTES.md <<EOF
+          Classic Messenger $APP_VERSION ($BUILD_NUMBER), built from \`$(git rev-parse --short HEAD)\`.
+
+          | | |
+          | --- | --- |
+          | Bundle identifier | \`ph.telegra.Telegraph\` |
+          | Architecture | arm64 (iPhone 8 Plus and other arm64 devices) |
+          | Minimum iOS | $(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' build/verify/Payload/*.app/Info.plist) |
+          | Signed | No. Fake codesigning material; install with TrollStore Lite or AppSync Unified under Dopamine. |
+          | SHA256 | \`$IPA_SHA256\` |
+
+          **Install (rootless jailbreak, iOS 16.7.15)**
+
+          1. Download \`ClassicMessenger.ipa\` and check its SHA256 against the value above.
+          2. Install it with TrollStore Lite, or with AppSync Unified plus Filza/ipainstaller on a Dopamine rootless jailbreak.
+          3. The first launch asks for the phone number as any Telegram client does.
+
+          **What this build is**
+
+          Telegram's own client at version $APP_VERSION, rebuilt with the Telegram 12 interface, Mini Apps
+          disabled at every WebView boundary, and settings tuned for the A11/iPhone 8 Plus. Voice and video
+          calls, chats, channels and groups are present. Push notifications and background calls need an
+          Apple Developer signing identity and APNs, which this unsigned build does not have.
+
+          Build provenance and the full verification report: \`BUILD-INFO.txt\` in the workflow artifacts, and
+          \`docs/verification.md\` in the repository.
+          EOF
+
+      # --- Delivery ----------------------------------------------------------------------------
+
+      - name: Upload the IPA as a workflow artifact
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: build-${{ env.BUILD_NUMBER }}
-          release_name: Telegram ${{ env.APP_VERSION }} (${{ env.BUILD_NUMBER }})
-          body: |
-            An unsigned build of Telegram for iOS ${{ env.APP_VERSION }} (${{ env.BUILD_NUMBER }})
-          draft: false
-          prerelease: false
+          name: classic-messenger-${{ env.APP_VERSION }}-${{ env.BUILD_NUMBER }}
+          path: |
+            ${{ env.SOURCE_DIR }}/build/artifacts/Telegram.ipa
+            ${{ env.SOURCE_DIR }}/build/artifacts/Telegram.ipa.sha256
+            ${{ env.SOURCE_DIR }}/build/artifacts/Telegram.DSYMs.zip
+            ${{ env.SOURCE_DIR }}/build/artifacts/BUILD-INFO.txt
+            ${{ env.SOURCE_DIR }}/build/artifacts/RELEASE-NOTES.md
+          if-no-files-found: error
+          retention-days: 30
 
-      - name: Upload Release IPA
-        id: upload-release-ipa 
-        uses: actions/upload-release-asset@v1
+      - name: Publish a GitHub Release
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release == 'yes'
+        working-directory: ${{ env.SOURCE_DIR }}
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: /Users/Shared/telegram-ios/build/artifacts/Telegram.ipa
-          asset_name: Telegram.ipa
-          asset_content_type: application/zip
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="build-$BUILD_NUMBER"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release $TAG already exists; dispatch with another build number."
+            exit 1
+          fi
+          ASSETS=(
+            "build/artifacts/Telegram.ipa#ClassicMessenger.ipa"
+            "build/artifacts/Telegram.ipa.sha256#ClassicMessenger.ipa.sha256"
+          )
+          if [[ -f build/artifacts/Telegram.DSYMs.zip ]]; then
+            ASSETS+=("build/artifacts/Telegram.DSYMs.zip")
+          fi
+          gh release create "$TAG" \
+            --title "Classic Messenger $APP_VERSION ($BUILD_NUMBER)" \
+            --notes-file build/artifacts/RELEASE-NOTES.md \
+            "${ASSETS[@]}"
+          gh release view "$TAG" --json url --jq .url >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload Release DSYM
-        id: upload-release-dsym 
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: /Users/Shared/telegram-ios/build/artifacts/Telegram.DSYMs.zip
-          asset_name: Telegram.DSYMs.zip
-          asset_content_type: application/zip
+      - name: Summarize the run
+        if: always()
+        run: |
+          {
+            echo "### Classic Messenger $APP_VERSION ($BUILD_NUMBER)"
+            echo
+            echo "- Runner: \`$ImageOS $ImageVersion\`"
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- IPA SHA256: \`${IPA_SHA256:-not produced}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

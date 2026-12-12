@@ -14,7 +14,7 @@ let package = Package(
     targets: [
         .target(
             name: "ClassicMessengerPolicy",
-            path: "Sources/ClassicMessengerPolicy"
+            path: "Sources"
         ),
         .testTarget(
             name: "ClassicMessengerPolicyTests",
