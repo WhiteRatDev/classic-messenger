@@ -2757,14 +2757,11 @@ public final class SharedAccountContextImpl: SharedAccountContext {
     /// first decision.
     func latchChatListV2(appConfiguration: AppConfiguration, accountId: AccountRecordId) -> Bool {
         return self.chatListV2Latch.decide {
-            let debugOptOut = self.immediateExperimentalUISettings.chatListLegacy
-            let serverKillswitch = ChatListV2Switch.serverKillswitch(hasServerConfiguration: appConfiguration.data != nil, appConfigurationValue: { key in
-                return appConfiguration.data?[key]
-            })
-            let rememberedKillswitch = ChatListV2SwitchMemory().remembered(accountId: accountId.int64)
-            let result = ChatListV2Switch.opensV2(debugOptOut: debugOptOut, serverKillswitch: serverKillswitch, rememberedKillswitch: rememberedKillswitch)
-            Logger.shared.log("ChatListV2", "opens v2: \(result) (debug opt-out \(debugOptOut), server \(String(describing: serverKillswitch)), remembered \(String(describing: rememberedKillswitch)))")
-            return result
+            // Classic Messenger: always the classic (Telegram 12) chat list. Telegram 13's v2 list is a
+            // redesign this build does not include, and neither the server killswitch nor the
+            // remembered value may switch it on.
+            Logger.shared.log("ChatListV2", "opens v2: false (Classic Messenger forces the classic list)")
+            return false
         }
     }
     
@@ -2772,21 +2769,9 @@ public final class SharedAccountContextImpl: SharedAccountContext {
     /// return the first decision.
     func latchSettingsV2(appConfiguration: AppConfiguration, accountId: AccountRecordId) -> Bool {
         return self.settingsV2Latch.decide {
-            var debugFlag = self.immediateExperimentalUISettings.settingsV2
-            #if DEBUG
-            // `SIMCTL_CHILD_TG_SETTINGS_V2=1 xcrun simctl launch …`: Settings v2 for this launch only, without the Debug
-            // Settings row (a shared simulator keeps its owner's flags).
-            if ProcessInfo.processInfo.environment["TG_SETTINGS_V2"] == "1" {
-                debugFlag = true
-            }
-            #endif
-            let serverKillswitch = SettingsV2Switch.serverKillswitch(hasServerConfiguration: appConfiguration.data != nil, appConfigurationValue: { key in
-                return appConfiguration.data?[key]
-            })
-            let rememberedKillswitch = SettingsV2SwitchMemory().remembered(accountId: accountId.int64)
-            let result = SettingsV2Switch.opensV2(debugFlag: debugFlag, serverKillswitch: serverKillswitch, rememberedKillswitch: rememberedKillswitch)
-            Logger.shared.log("SettingsV2", "opens v2: \(result) (debug flag \(debugFlag), server \(String(describing: serverKillswitch)), remembered \(String(describing: rememberedKillswitch)))")
-            return result
+            // Classic Messenger: the classic Settings tab, for the same reason as the chat list above.
+            Logger.shared.log("SettingsV2", "opens v2: false (Classic Messenger forces the classic settings)")
+            return false
         }
     }
 
