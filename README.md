@@ -1,116 +1,206 @@
-# Telegram iOS Source Code Compilation Guide
+# Classic Messenger
 
-We welcome all developers to use our API and source code to create applications on our platform.
-There are several things we require from **all developers** for the moment.
+An iOS client built from [Telegram's own source][upstream], brought back to the **Telegram 12**
+interface, with **Mini Apps removed at the architectural level**, tuned for the **iPhone 8 Plus**
+(A11, 3 GB RAM) on **iOS 16.7.15** and packaged as an unsigned IPA by a GitHub Actions workflow you
+can re-run yourself.
 
-# Creating your Telegram Application
+This is not an official Telegram app and is not affiliated with Telegram. It is an independent
+build of the open-source client, renamed and re-iconed as Telegram's own [API terms][api-terms]
+require, for people who want the older interface on a device Apple no longer updates.
 
-1. [**Obtain your own api_id**](https://core.telegram.org/api/obtaining_api_id) for your application.
-2. Please **do not** use the name Telegram for your app — or make sure your users understand that it is unofficial.
-3. Kindly **do not** use our standard logo (white paper plane in a blue circle) as your app's logo.
-3. Please study our [**security guidelines**](https://core.telegram.org/mtproto/security_guidelines) and take good care of your users' data and privacy.
-4. Please remember to publish **your** code too in order to comply with the licences.
+| | |
+| --- | --- |
+| Upstream | [`TelegramMessenger/Telegram-iOS`][upstream], `master` @ `4334a025` |
+| App version | 13.5 (upstream), interface restored to Telegram 12 |
+| Bundle identifier | `ph.telegra.Telegraph` (kept so containers stay compatible) |
+| Display name | Classic Messenger |
+| Architecture | arm64, release, device (`release_arm64`) |
+| Minimum iOS | reads `MinimumOSVersion` from the built app; installs on 16.7.15 |
+| Signing | none — fake codesigning material, see [Install](#install) |
+| Build | [`.github/workflows/build.yml`](.github/workflows/build.yml) on `xcode-27` |
 
-# Quick Compilation Guide
+## What works
 
-## Get the Code
+- **Chats, groups, channels, secret chats, folders** — the upstream client, unmodified.
+- **Voice and video calls** — 1:1 calls, group calls and the CallKit UI are all present and
+  untouched; the audio session handling is upstream's.
+- **Bot chats, commands, inline queries, payments** — ordinary bot conversations work.
+- **Instant View**, media, stickers, reactions, stories — upstream behaviour.
+- **The Telegram 12 chat list and Settings tab** — forced in code (`SharedAccountContext`), so
+  neither a server killswitch nor a remembered value can switch them to the 13.x redesigns.
+- **A single, fail-closed URL router** — see [Mini Apps](#mini-apps-are-disabled).
 
-```
-git clone --recursive -j8 https://github.com/TelegramMessenger/Telegram-iOS.git
-```
+## What is limited or unavailable, and why
 
-## Setup Xcode
+| Area | State | Why |
+| --- | --- | --- |
+| Push notifications | **Not delivered** | An unsigned build cannot carry the `aps-environment` entitlement, so APNs never accepts the token. In-app and foreground behaviour is unaffected. |
+| Background/closed-app calls | **Not delivered** | Same reason: VoIP pushes (PushKit) need an APNs-enabled signed build. Calls work while the app runs (including in the background under a jailbreak), but a call cannot wake a killed app. |
+| Mini Apps, bots' web apps, games | **Disabled** | Deliberate, at every WebView boundary. See below. |
+| Attachment-menu bots | **Disabled** | They are Mini Apps. The menu shows an explanation instead of opening one. |
+| Bot profile shortcuts that launch a web app | **Disabled** | Same gate, before the app's URL is even fetched. |
+| Profile screen | Upstream routing | Telegram 13's Profile v2 follows the server killswitch; this build does not force the old profile. |
+| Everything else in 13.5 | Upstream | MTProto, TLS, crypto and security fixes are all the current ones. Nothing was rolled back. |
 
-Install Xcode (directly from https://developer.apple.com/download/applications or using the App Store).
+## Mini Apps are disabled
 
-## Adjust Configuration
+The switch lives in one module, `submodules/ClassicMessengerPolicy`:
 
-1. Generate a random identifier:
-```
-openssl rand -hex 8
-```
-2. Create a new Xcode project. Use `Telegram` as the Product Name. Use `org.{identifier from step 1}` as the Organization Identifier.
-3. Open `Keychain Access` and navigate to `Certificates`. Locate `Apple Development: your@email.address (XXXXXXXXXX)` and double tap the certificate. Under `Details`, locate `Organizational Unit`. This is the Team ID.
-4. Edit `build-system/template_minimal_development_configuration.json`. Use data from the previous steps.
-
-## Generate an Xcode project
-
-```
-python3 build-system/Make/Make.py \
-    --cacheDir="$HOME/telegram-bazel-cache" \
-    generateProject \
-    --configurationPath=build-system/template_minimal_development_configuration.json \
-    --xcodeManagedCodesigning
-```
-
-# Advanced Compilation Guide
-
-## Xcode
-
-1. Copy and edit `build-system/appstore-configuration.json`.
-2. Copy `build-system/fake-codesigning`. Create and download provisioning profiles, using the `profiles` folder as a reference for the entitlements.
-3. Generate an Xcode project:
-```
-python3 build-system/Make/Make.py \
-    --cacheDir="$HOME/telegram-bazel-cache" \
-    generateProject \
-    --configurationPath=configuration_from_step_1.json \
-    --codesigningInformationPath=directory_from_step_2
+```swift
+public static let miniAppsEnabled = false
 ```
 
-## IPA
+It is a `let`, not a setting: no debug flag, server configuration or URL can turn it back on. The
+policy is enforced at every point that can produce a `WebAppController` or hand a URL to one:
 
-1. Repeat the steps from the previous section. Use distribution provisioning profiles.
-2. Run:
-```
-python3 build-system/Make/Make.py \
-    --cacheDir="$HOME/telegram-bazel-cache" \
-    build \
-    --configurationPath=...see previous section... \
-    --codesigningInformationPath=...see previous section... \
-    --buildNumber=100001 \
-    --configuration=release_arm64
-```
+| Boundary | File | Behaviour |
+| --- | --- | --- |
+| The only `WebAppController` factory | `submodules/WebUI/Sources/WebAppController.swift` → `standaloneWebAppController` | Returns an explanation alert instead of a controller |
+| Attachment-menu bots | `submodules/TelegramUI/Sources/ChatControllerOpenAttachmentMenu.swift` | Refused before the controller is built |
+| In-chat web-app buttons, bot "Open" buttons | `ChatControllerOpenWebApp.swift` → `openWebAppImpl` | Refused before the app's URL is requested |
+| Bot apps (`t.me/<bot>/<app>`, `?startapp=`) | `ChatControllerOpenWebApp.swift` → `presentBotApp` | Refused before resolving the app |
+| Games | `ChatController.swift` | The game message and its share flow stay; playing is refused |
+| The URL router | `submodules/TelegramUI/Sources/OpenUrl.swift` → `openCheckedExternalUrl` | Blocks Mini App launch markers and unknown schemes before Safari or the resolver sees them |
 
-# FAQ
+The router allows `http`, `https`, `tg`, `tel`, `mailto` and `calshow`, plus the app's own scheme.
+It blocks `startapp`/`appname` markers on Telegram links (`tg://…`, `t.me`, `telegram.me`,
+`telegram.dog`) and any other scheme. A stranger's page with `?startapp=` is still an ordinary web
+link, because only Telegram's resolver understands that marker.
 
-## Xcode is stuck at "build-request.json not updated yet"
+Mini Apps are *not* merely hidden from menus: a Mini App that is launched by a stale cache entry, a
+notification, a deep link or a message button still ends at a factory that refuses it.
 
-Occasionally, you might observe the following message in your build log:
-```
-"/Users/xxx/Library/Developer/Xcode/DerivedData/Telegram-xxx/Build/Intermediates.noindex/XCBuildData/xxx.xcbuilddata/build-request.json" not updated yet, waiting...
-```
+## Build
 
-Should this occur, simply cancel the ongoing build and initiate a new one.
+Nothing is built locally. The workflow builds the app on a GitHub-hosted macOS arm64 runner
+(`xcode-27`: macOS 27, Xcode 27.1, Bazel 9.x installed, free for public repositories).
 
-## Telegram_xcodeproj: no such package 
-
-Following a system restart, the auto-generated Xcode project might encounter a build failure accompanied by this error:
-```
-ERROR: Skipping '@rules_xcodeproj_generated//generator/Telegram/Telegram_xcodeproj:Telegram_xcodeproj': no such package '@rules_xcodeproj_generated//generator/Telegram/Telegram_xcodeproj': BUILD file not found in directory 'generator/Telegram/Telegram_xcodeproj' of external repository @rules_xcodeproj_generated. Add a BUILD file to a directory to mark it as a package.
+```text
+Actions → Build Classic Messenger IPA → Run workflow
 ```
 
-If you encounter this issue, re-run the project generation steps in the README.
+Inputs:
 
+| Input | Meaning |
+| --- | --- |
+| `publish_release` | `yes` (default) publishes a GitHub Release tagged `build-<n>` with the IPA, its SHA256 and the dSYMs. `no` only uploads the workflow artifact. |
+| `build_number` | Override the build number. Empty means `git rev-list --count HEAD` + `build_number_offset`, exactly as upstream. |
 
-# Tips
+A push to `master` also builds and uploads the artifact (but publishes no Release), so the fork
+cannot drift into a non-building state.
 
-## Codesigning is not required for simulator-only builds
+What the run does, in order:
 
-Add `--disableProvisioningProfiles`:
+1. Checks out the repository and every submodule, and fails loudly if one did not resolve.
+2. Runs the policy XCTest suite with SwiftPM (`submodules/ClassicMessengerPolicy`, 14 tests):
+   ordinary links and deep links must pass, Mini App launch markers and unknown schemes must be
+   blocked, and every WebView launch kind must be refused. Seconds, not minutes.
+3. Copies the tree to `/Users/Shared/classic-messenger` — a path that does not change between
+   runs, so compiled-in source paths and Bazel action keys are stable.
+4. Writes the build configuration from `build-system/appstore-configuration.json`, replacing the
+   API credentials with the `TELEGRAM_API_ID` / `TELEGRAM_API_HASH` repository secrets when they
+   are set. Neither value is ever printed.
+5. Builds `release_arm64` with the upstream `Make.py` pipeline and the committed fake codesigning
+   material, then `Make.py` runs its own ICU and JavaScriptCore import checks on the IPA.
+6. Unpacks the IPA and checks what it actually contains: bundle id `ph.telegra.Telegraph`, display
+   name `Classic Messenger`, the version and build number, arm64-only, a deployment target at or
+   below iOS 16.7, and the Mini Apps refusal string compiled into the binary. Anything else fails
+   the run.
+7. Uploads the IPA, its SHA256, the dSYM archive and a `BUILD-INFO.txt` provenance file, and
+   optionally creates the Release.
+
+APNs and signing are honestly absent: the build uses `build-system/fake-codesigning`, the same
+material upstream's own CI uses. See [Install](#install).
+
+### Adding your own API credentials
+
+The repository falls back to the credentials committed in
+`build-system/appstore-configuration.json` (upstream's `api_id 8`). They work, but a login with
+another application's `api_id` may be rate-limited or flagged. To use your own, create the secrets
+`TELEGRAM_API_ID` and `TELEGRAM_API_HASH` in
+`Settings → Secrets and variables → Actions`; the workflow picks them up with no other change.
+
+## Install
+
+The IPA is **unsigned**: it carries the fake signature, not an Apple identity, and no valid
+entitlements. It installs only on a jailbroken device.
+
+Target: iPhone 8 Plus, iOS 16.7.15, Dopamine 3.x (rootless).
+
+1. Download `ClassicMessenger.ipa` from the Release (or the run's artifacts).
+2. Verify it: `shasum -a 256 ClassicMessenger.ipa` must equal the `SHA256` in the Release notes and
+   in `BUILD-INFO.txt`.
+3. Install it with one of:
+   - **TrollStore Lite**, if your jailbreak and iOS version are supported by its current build;
+     TrollStore proper does not support iOS 16.7.x.
+   - **AppSync Unified** plus Filza or `ipainstaller` on a rootless jailbreak.
+4. Launch it. The first screen is the phone-number login, as in any Telegram client.
+
+Before installing, note:
+
+- The bundle identifier is the official `ph.telegra.Telegraph`. iOS treats it as the same app, so
+  **uninstall the App Store Telegram first**; otherwise the install replaces or upgrades it. The
+  data container may be reused, which can keep your existing session and settings.
+- Push notifications and background calls will not work (see the table above). Do not expect them
+  to start working after a reboot.
+- A future App Store Telegram update cannot be installed over this build; uninstall it first.
+
+## Verification
+
+Every claim in this README about the built IPA comes from the run that produced it:
+[docs/verification.md](docs/verification.md) records the run, the SHA256, the checks and their
+output, and the limits of what was and was not tested.
+
+## Updating
+
+```bash
+git remote add upstream https://github.com/TelegramMessenger/Telegram-iOS.git   # once
+git fetch upstream
+git merge upstream/master          # or: git rebase upstream/master
 ```
-python3 build-system/Make/Make.py \
-    --cacheDir="$HOME/telegram-bazel-cache" \
-    generateProject \
-    --configurationPath=path-to-configuration.json \
-    --codesigningInformationPath=path-to-provisioning-data \
-    --disableProvisioningProfiles
-```
 
-## Versions
+The fork's changes are deliberately small and localised (below), so conflicts stay rare. After
+resolving them, bump `versions.json` if upstream did (Xcode, Bazel, app version), push, and let the
+workflow rebuild. The runner label must be able to provide the Xcode in `versions.json`; the
+workflow says so explicitly if it cannot.
 
-Each release is built using a specific Xcode version (see `versions.json`). The helper script checks the versions of the installed software and reports an error if they don't match the ones specified in `versions.json`. It is possible to bypass these checks:
+### What the fork changes
 
-```
-python3 build-system/Make/Make.py --overrideXcodeVersion build ... # Don't check the version of Xcode
-```
+| Path | Change |
+| --- | --- |
+| `submodules/ClassicMessengerPolicy/` | New module: the URL policy, the Mini Apps switch, and its XCTest suite (Bazel + SwiftPM) |
+| `submodules/WebUI/Sources/WebAppController.swift` | The WebView factory refuses |
+| `submodules/TelegramUI/Sources/ChatControllerOpenWebApp.swift` | `openWebAppImpl` and `presentBotApp` refuse |
+| `submodules/TelegramUI/Sources/ChatController.swift` | Playing a game refuses |
+| `submodules/TelegramUI/Sources/ChatControllerOpenAttachmentMenu.swift` | Attachment-menu Mini Apps refuse |
+| `submodules/TelegramUI/Sources/OpenUrl.swift` | The router gate |
+| `submodules/TelegramUI/Sources/SharedAccountContext.swift` | Forces the Telegram 12 chat list and Settings tab |
+| `submodules/TelegramUIPreferences/Sources/ExperimentalUISettings.swift` | A11 defaults on: compressed emoji cache, no background animation, no image-content analysis, no language recognition |
+| `Telegram/BUILD`, `Telegram/Telegram-iOS/Telegram.icon` | Display name and icon |
+| `.github/workflows/build.yml` | The build, verification and release pipeline |
+
+Everything else is upstream.
+
+## Performance on the iPhone 8 Plus
+
+The client is upstream's; the A11 tuning is a set of defaults, each still reachable from Debug
+Settings:
+
+- `compressedEmojiCache` on — emoji render from a compressed cache instead of being decoded per
+  size.
+- `disableBackgroundAnimation` on — no animated chat-list background.
+- `disableImageContentAnalysis`, `disableLanguageRecognition` on — no per-photo CPU passes.
+- No extra background work was added: no watchdog, no polling, no analytics hooks.
+
+## Licence and attribution
+
+The client sources come from [Telegram-iOS][upstream] and keep their notices and licence (GNU GPL
+v2 for the client code); this fork publishes its changes under the same terms. Third-party
+components keep their own licences in `submodules/` and `third-party/`.
+
+"Telegram" is a trademark of Telegram FZ-LLC. This build is unofficial; the name and icon were
+changed as the [API terms][api-terms] require. No Telegram logo or paper plane is used.
+
+[upstream]: https://github.com/TelegramMessenger/Telegram-iOS
+[api-terms]: https://core.telegram.org/api/obtaining_api_id

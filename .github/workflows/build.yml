@@ -222,12 +222,12 @@ jobs:
           set -euo pipefail
           python3 -u build-system/Make/Make.py \
             --bazelUserRoot="$BAZEL_USER_ROOT" \
+            --cacheDir="/Users/runner/classic-messenger-bazel-disk-cache" \
             build \
             --configurationPath="build-input/classic-messenger-configuration.json" \
             --codesigningInformationPath=build-system/fake-codesigning \
             --configuration=release_arm64 \
             --buildNumber="$BUILD_NUMBER" \
-            --cacheDir="/Users/runner/classic-messenger-bazel-disk-cache" \
             --outputBuildArtifactsPath=build/artifacts
 
       # --- Verification ------------------------------------------------------------------------
