@@ -178,6 +178,7 @@ workflow says so explicitly if it cannot.
 | `submodules/TelegramUI/Sources/SharedAccountContext.swift` | Forces the Telegram 12 chat list and Settings tab |
 | `submodules/TelegramUIPreferences/Sources/ExperimentalUISettings.swift` | A11 defaults on: compressed emoji cache, no background animation, no image-content analysis, no language recognition |
 | `Telegram/BUILD`, `Telegram/Telegram-iOS/Telegram.icon` | Display name and icon |
+| `build-system/Make/BuildConfiguration.py` | Moves the copied fake profiles' `ExpirationDate` forward; rules_apple rejects an expired profile, and the committed test profiles expired in 2026 |
 | `.github/workflows/build.yml` | The build, verification and release pipeline |
 
 Everything else is upstream.

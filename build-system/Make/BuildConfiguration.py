@@ -1,3 +1,4 @@
+import datetime
 import json
 import os
 import sys
@@ -148,6 +149,46 @@ def load_codesigning_data_from_git(working_dir, repo_url, temp_key_path, branch,
     decrypt_codesigning_directory_recursively(encrypted_working_dir + '/certs', decrypted_working_dir + '/certs', password)
 
 
+def extend_provisioning_profile_expiration(destination_file_path):
+    """Moves a copied profile's ExpirationDate ten years forward.
+
+    rules_apple refuses a profile whose ExpirationDate is in the past, and the committed
+    fake profiles (build-system/fake-codesigning) expired on 2026-10-30. They are test
+    material signed with the fake identity, so their CMS signature cannot be recreated
+    without that private key -- and re-signing is unnecessary: everything that reads the
+    copies (rules_apple's provisioning_profile_tool) extracts the embedded plist with
+    `security cms -D`, which decodes a profile without verifying its signature. Only the
+    copies are touched; Make.py's own checks read the untouched source profiles first.
+
+    The date is replaced in place. The plist is embedded as text inside the CMS envelope,
+    so a same-length timestamp leaves every DER length field valid.
+    """
+    with open(destination_file_path, 'rb') as file:
+        data = file.read()
+
+    marker = b'<key>ExpirationDate</key>'
+    marker_index = data.find(marker)
+    if marker_index == -1:
+        return
+
+    start_tag = b'<date>'
+    end_tag = b'</date>'
+    start = data.find(start_tag, marker_index)
+    end = data.find(end_tag, start)
+    if start == -1 or end == -1:
+        return
+    value_start = start + len(start_tag)
+    value_length = end - value_start
+
+    expiration = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=3650)
+    value = expiration.strftime('%Y-%m-%dT%H:%M:%SZ').encode('ascii')
+    if len(value) != value_length:
+        raise Exception('Unexpected ExpirationDate length in {}'.format(destination_file_path))
+
+    with open(destination_file_path, 'wb') as file:
+        file.write(data[:value_start] + value + data[end:])
+
+
 def copy_profiles_from_directory(source_path, destination_path, team_id, bundle_id):
     profile_name_mapping = {
         '.SiriIntents': 'Intents',
@@ -184,7 +225,9 @@ def copy_profiles_from_directory(source_path, destination_path, team_id, bundle_
             if profile_name.startswith(team_id + '.' + bundle_id):
                 profile_base_name = profile_name[len(team_id + '.' + bundle_id):]
                 if profile_base_name in profile_name_mapping:
-                    shutil.copyfile(file_path, destination_path + '/' + profile_name_mapping[profile_base_name] + '.mobileprovision')
+                    destination_file_path = destination_path + '/' + profile_name_mapping[profile_base_name] + '.mobileprovision'
+                    shutil.copyfile(file_path, destination_file_path)
+                    extend_provisioning_profile_expiration(destination_file_path)
                 else:
                     print('Warning: skipping provisioning profile at {} with bundle_id {} (base_name {})'.format(file_path, profile_name, profile_base_name))
 
