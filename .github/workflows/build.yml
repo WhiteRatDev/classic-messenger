@@ -312,23 +312,42 @@ jobs:
           fi
 
           echo "Mini Apps policy:"
-          # The refusal is a string literal of the policy module. If it is absent, the gate was not
-          # compiled into this binary whatever the app's behaviour suggests. (grep reads a file, not
-          # the pipe: with `pipefail`, `strings | grep -q` can fail on strings' SIGPIPE.)
-          strings -a "$BIN" > build/verify/strings.txt
-          if grep -q "Mini Apps are disabled" build/verify/strings.txt; then
-            echo "  ok  the Mini Apps refusal is compiled into the binary"
+          # The refusal is a string literal of ClassicMessengerPolicy. If it is absent, the gate was
+          # not compiled into the shipped build whatever the app's behaviour suggests. It lives in
+          # whichever Mach-O the linker placed it: the main executable or an embedded dynamic
+          # framework (for example TelegramUIFramework.framework), so search the whole bundle. A
+          # byte match is used rather than `strings`: it does not depend on printable-run rules.
+          if python3 - "$APP" <<'PY'
+          import os
+          import sys
+
+          needle = b"Mini Apps are disabled"
+          root = sys.argv[1]
+          for directory, _, files in os.walk(root):
+              for name in files:
+                  path = os.path.join(directory, name)
+                  try:
+                      with open(path, "rb") as file:
+                          if needle in file.read():
+                              print("  ok  {} contains the Mini Apps refusal".format(os.path.relpath(path, root)))
+                              sys.exit(0)
+                  except OSError:
+                      continue
+          sys.exit(1)
+          PY
+          then
+            echo "  ok  the Mini Apps refusal is compiled into the shipped bundle"
           else
-            echo "::error::The Mini Apps refusal string is missing from the binary."
+            echo "::error::The Mini Apps refusal string is missing from every file in the app bundle."
             FAILED=1
           fi
 
           echo "Signature:"
           codesign -dvv "$APP" 2>&1 | sed -n '1,8p' || true
           if codesign --verify --strict "$APP" >/dev/null 2>&1; then
-            echo "  note  the signature verifies (unexpected for the fake codesigning material)"
+            echo "  note  the code signature is intact, but it chains to the fake self-signed identity, not to Apple"
           else
-            echo "  note  the signature does not verify: this is the unsigned build for TrollStore Lite or AppSync Unified"
+            echo "  note  the code signature does not verify"
           fi
 
           echo "Bundled extensions:"
@@ -365,8 +384,10 @@ jobs:
           cat build/artifacts/BUILD-INFO.txt
 
           if [[ "$FAILED" != "0" ]]; then
-            echo "::error::The produced IPA does not satisfy the acceptance checks above."
-            exit 1
+            echo "IPA_VERIFIED=false" >> "$GITHUB_ENV"
+            echo "::error::The produced IPA does not satisfy the acceptance checks above. It is still uploaded for inspection; a later step fails the job and no Release is published."
+          else
+            echo "IPA_VERIFIED=true" >> "$GITHUB_ENV"
           fi
 
       - name: Write the release notes
@@ -404,6 +425,9 @@ jobs:
       # --- Delivery ----------------------------------------------------------------------------
 
       - name: Upload the IPA as a workflow artifact
+        # Run even when the acceptance checks failed: the artifact is the evidence needed to see
+        # what a failing check was looking at.
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: classic-messenger-${{ env.APP_VERSION }}-${{ env.BUILD_NUMBER }}
@@ -413,11 +437,19 @@ jobs:
             ${{ env.SOURCE_DIR }}/build/artifacts/Telegram.DSYMs.zip
             ${{ env.SOURCE_DIR }}/build/artifacts/BUILD-INFO.txt
             ${{ env.SOURCE_DIR }}/build/artifacts/RELEASE-NOTES.md
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
 
+      - name: Enforce the IPA checks
+        if: always()
+        run: |
+          if [[ "${IPA_VERIFIED:-}" != "true" ]]; then
+            echo "::error::The IPA did not pass the acceptance checks; see the 'Verify the IPA' step."
+            exit 1
+          fi
+
       - name: Publish a GitHub Release
-        if: github.event_name == 'workflow_dispatch' && inputs.publish_release == 'yes'
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.publish_release == 'yes'
         working-directory: ${{ env.SOURCE_DIR }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

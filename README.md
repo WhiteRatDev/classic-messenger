@@ -105,8 +105,9 @@ What the run does, in order:
    material, then `Make.py` runs its own ICU and JavaScriptCore import checks on the IPA.
 6. Unpacks the IPA and checks what it actually contains: bundle id `ph.telegra.Telegraph`, display
    name `Classic Messenger`, the version and build number, arm64-only, a deployment target at or
-   below iOS 16.7, and the Mini Apps refusal string compiled into the binary. Anything else fails
-   the run.
+   below iOS 16.7, and the Mini Apps refusal string compiled into the shipped bundle (the main
+   executable or an embedded dynamic framework). Anything else fails the run, but the IPA is
+   uploaded first so the failure can be inspected.
 7. Uploads the IPA, its SHA256, the dSYM archive and a `BUILD-INFO.txt` provenance file, and
    optionally creates the Release.
 
