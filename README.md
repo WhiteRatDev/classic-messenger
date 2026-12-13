@@ -19,6 +19,7 @@ require, for people who want the older interface on a device Apple no longer upd
 | Minimum iOS | reads `MinimumOSVersion` from the built app; installs on 16.7.15 |
 | Signing | fake self-signed identity, no Apple signing or APNs, see [Install](#install) |
 | Build | [`.github/workflows/build.yml`](.github/workflows/build.yml) on `xcode-27` |
+| Verified build | [`build-37958`](https://github.com/WhiteRatDev/classic-messenger/releases/tag/build-37958), evidence in [docs/verification.md](docs/verification.md) |
 
 ## What works
 
@@ -152,7 +153,12 @@ Before installing, note:
 
 Every claim in this README about the built IPA comes from the run that produced it:
 [docs/verification.md](docs/verification.md) records the run, the SHA256, the checks and their
-output, and the limits of what was and was not tested.
+output, and the limits of what was and was not tested. To check a downloaded file yourself, without
+macOS tools:
+
+```sh
+python3 tools/inspect_ipa.py ClassicMessenger.ipa --expect-sha256 <SHA256 from its Release>
+```
 
 ## Updating
 
@@ -181,6 +187,7 @@ workflow says so explicitly if it cannot.
 | `submodules/TelegramUIPreferences/Sources/ExperimentalUISettings.swift` | A11 defaults on: compressed emoji cache, no background animation, no image-content analysis, no language recognition |
 | `Telegram/BUILD`, `Telegram/Telegram-iOS/Telegram.icon` | Display name and icon |
 | `build-system/Make/BuildConfiguration.py` | Moves the copied fake profiles' `ExpirationDate` forward; rules_apple rejects an expired profile, and the committed test profiles expired in 2026 |
+| `tools/inspect_ipa.py`, `docs/verification.md` | A platform-independent check of a downloaded IPA, and the evidence for the published one |
 | `.github/workflows/build.yml` | The build, verification and release pipeline |
 
 Everything else is upstream.
