@@ -2,8 +2,8 @@
 
 An iOS client built from [Telegram's own source][upstream], brought back to the **Telegram 12**
 interface, with **Mini Apps removed at the architectural level**, tuned for the **iPhone 8 Plus**
-(A11, 3 GB RAM) on **iOS 16.7.15** and packaged as an unsigned IPA by a GitHub Actions workflow you
-can re-run yourself.
+(A11, 3 GB RAM) on **iOS 16.7.15** and packaged as an installable IPA by a GitHub Actions workflow
+you can re-run yourself.
 
 This is not an official Telegram app and is not affiliated with Telegram. It is an independent
 build of the open-source client, renamed and re-iconed as Telegram's own [API terms][api-terms]
