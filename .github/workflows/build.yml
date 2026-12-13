@@ -246,6 +246,15 @@ jobs:
             exit 1
           fi
 
+          # Make.py names its output after the upstream scheme. Everything this workflow publishes
+          # is named after this project, so rename the artifacts once here and use these names
+          # everywhere below.
+          mv "$IPA" build/artifacts/ClassicMessenger.ipa
+          IPA="build/artifacts/ClassicMessenger.ipa"
+          if [[ -f build/artifacts/Telegram.DSYMs.zip ]]; then
+            mv build/artifacts/Telegram.DSYMs.zip build/artifacts/ClassicMessenger.DSYMs.zip
+          fi
+
           rm -rf build/verify
           mkdir -p build/verify
           unzip -q "$IPA" -d build/verify
@@ -357,14 +366,14 @@ jobs:
           SHA256="$(shasum -a 256 "$IPA" | awk '{print $1}')"
           echo "IPA: $(du -h "$IPA" | awk '{print $1}') ($SIZE bytes)"
           echo "SHA256: $SHA256"
-          echo "$SHA256  Telegram.ipa" > build/artifacts/Telegram.ipa.sha256
+          echo "$SHA256  ClassicMessenger.ipa" > build/artifacts/ClassicMessenger.ipa.sha256
           echo "IPA_SHA256=$SHA256" >> "$GITHUB_ENV"
 
-          # Make.py already archived the dSYMs next to the IPA (build/artifacts/Telegram.DSYMs.zip).
-          if [[ -f build/artifacts/Telegram.DSYMs.zip ]]; then
-            echo "dSYMs: $(du -h build/artifacts/Telegram.DSYMs.zip | awk '{print $1}')"
+          # Make.py already archived the dSYMs next to the IPA, renamed above to match the IPA.
+          if [[ -f build/artifacts/ClassicMessenger.DSYMs.zip ]]; then
+            echo "dSYMs: $(du -h build/artifacts/ClassicMessenger.DSYMs.zip | awk '{print $1}')"
           else
-            echo "::warning::No Telegram.DSYMs.zip was produced; crash symbolication will need Bazel's own dSYMs."
+            echo "::warning::No dSYM archive was produced; crash symbolication will need Bazel's own dSYMs."
           fi
 
           {
@@ -376,7 +385,7 @@ jobs:
             echo "- Architecture: arm64 (device, release)"
             echo "- MinimumOSVersion: $MINIMUM_OS"
             echo "- IPA size: $SIZE bytes"
-            echo "- SHA256 (Telegram.ipa): $SHA256"
+            echo "- SHA256 (ClassicMessenger.ipa): $SHA256"
             echo "- Runner: $ImageOS $ImageVersion ($RUNNER_ARCH)"
             echo "- Xcode: $(xcodebuild -version | tr '\n' ' ')"
             echo "- Built: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -402,7 +411,7 @@ jobs:
           | Bundle identifier | \`ph.telegra.Telegraph\` |
           | Architecture | arm64 (iPhone 8 Plus and other arm64 devices) |
           | Minimum iOS | $(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' build/verify/Payload/*.app/Info.plist) |
-          | Signed | No. Fake codesigning material; install with TrollStore Lite or AppSync Unified under Dopamine. |
+          | Signed | Fake self-signed identity, not Apple. Install with TrollStore Lite or AppSync Unified under Dopamine. |
           | SHA256 | \`$IPA_SHA256\` |
 
           **Install (rootless jailbreak, iOS 16.7.15)**
@@ -432,9 +441,9 @@ jobs:
         with:
           name: classic-messenger-${{ env.APP_VERSION }}-${{ env.BUILD_NUMBER }}
           path: |
-            ${{ env.SOURCE_DIR }}/build/artifacts/Telegram.ipa
-            ${{ env.SOURCE_DIR }}/build/artifacts/Telegram.ipa.sha256
-            ${{ env.SOURCE_DIR }}/build/artifacts/Telegram.DSYMs.zip
+            ${{ env.SOURCE_DIR }}/build/artifacts/ClassicMessenger.ipa
+            ${{ env.SOURCE_DIR }}/build/artifacts/ClassicMessenger.ipa.sha256
+            ${{ env.SOURCE_DIR }}/build/artifacts/ClassicMessenger.DSYMs.zip
             ${{ env.SOURCE_DIR }}/build/artifacts/BUILD-INFO.txt
             ${{ env.SOURCE_DIR }}/build/artifacts/RELEASE-NOTES.md
           if-no-files-found: warn
@@ -461,11 +470,11 @@ jobs:
             exit 1
           fi
           ASSETS=(
-            "build/artifacts/Telegram.ipa#ClassicMessenger.ipa"
-            "build/artifacts/Telegram.ipa.sha256#ClassicMessenger.ipa.sha256"
+            "build/artifacts/ClassicMessenger.ipa"
+            "build/artifacts/ClassicMessenger.ipa.sha256"
           )
-          if [[ -f build/artifacts/Telegram.DSYMs.zip ]]; then
-            ASSETS+=("build/artifacts/Telegram.DSYMs.zip")
+          if [[ -f build/artifacts/ClassicMessenger.DSYMs.zip ]]; then
+            ASSETS+=("build/artifacts/ClassicMessenger.DSYMs.zip")
           fi
           gh release create "$TAG" \
             --title "Classic Messenger $APP_VERSION ($BUILD_NUMBER)" \

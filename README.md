@@ -17,7 +17,7 @@ require, for people who want the older interface on a device Apple no longer upd
 | Display name | Classic Messenger |
 | Architecture | arm64, release, device (`release_arm64`) |
 | Minimum iOS | reads `MinimumOSVersion` from the built app; installs on 16.7.15 |
-| Signing | none — fake codesigning material, see [Install](#install) |
+| Signing | fake self-signed identity, no Apple signing or APNs, see [Install](#install) |
 | Build | [`.github/workflows/build.yml`](.github/workflows/build.yml) on `xcode-27` |
 
 ## What works
@@ -124,8 +124,9 @@ another application's `api_id` may be rate-limited or flagged. To use your own, 
 
 ## Install
 
-The IPA is **unsigned**: it carries the fake signature, not an Apple identity, and no valid
-entitlements. It installs only on a jailbroken device.
+The IPA is **not signed with an Apple identity**: it carries the fake self-signed signature from
+`build-system/fake-codesigning`, which proves the code was not altered after signing but grants
+no Apple trust and no working APNs. It installs only on a jailbroken device.
 
 Target: iPhone 8 Plus, iOS 16.7.15, Dopamine 3.x (rootless).
 
