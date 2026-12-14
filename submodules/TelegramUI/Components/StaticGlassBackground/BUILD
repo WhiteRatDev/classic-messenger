@@ -16,6 +16,7 @@ swift_library(
     ],
     deps = [
         "//submodules/AppBundle",
+        "//submodules/ClassicMessengerPolicy:ClassicMessengerPolicy",
     ],
     visibility = [
         "//visibility:public",

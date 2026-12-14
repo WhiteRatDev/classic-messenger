@@ -10,6 +10,7 @@ import AccountContext
 import AnimatedCountLabelNode
 import ComponentFlow
 import ReactionSelectionNode
+import GlassBackgroundComponent
 
 private let blue = UIColor(rgb: 0x007fff)
 private let lightBlue = UIColor(rgb: 0x00affe)
@@ -96,7 +97,7 @@ private class CallStatusBarBackgroundNode: ASDisplayNode {
     
     var animationsEnabled: Bool = false {
         didSet {
-            self.wavesLayer.isFlat = !self.animationsEnabled
+            self.wavesLayer.isFlat = !self.animationsEnabled || GlassBackgroundView.classicAppearance
         }
     }
 
@@ -109,6 +110,12 @@ private class CallStatusBarBackgroundNode: ASDisplayNode {
         })
         
         super.init()
+
+        // Classic Messenger: the status bar keeps the call's colour as a flat gradient. The liquid
+        // crests are a glass effect, so they are never drawn in the classic appearance.
+        if GlassBackgroundView.classicAppearance {
+            self.wavesLayer.isFlat = true
+        }
         
         self.addSubnode(self.hierarchyTrackingNode)
         

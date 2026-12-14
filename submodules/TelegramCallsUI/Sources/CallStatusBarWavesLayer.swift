@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 import Display
 import LiquidGlassShapes
+import GlassBackgroundComponent
 
 /// The call status bar's waves: three morphing waves filled with the call state gradient, following the WaveLab
 /// prototype and drawn by `LiquidGlassShapesLayer` (liquid glass on iOS 26 and later). This layer only moves them:
@@ -162,7 +163,9 @@ final class CallStatusBarWavesLayer: SimpleLayer {
 
         super.init()
 
-        prewarmLiquidGlassShapes([.crest])
+        if !GlassBackgroundView.classicAppearance {
+            prewarmLiquidGlassShapes([.crest])
+        }
 
         self.isOpaque = false
         // The crests run across the bar, so the map and the mask only need the screen scale vertically.

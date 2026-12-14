@@ -842,7 +842,7 @@ public final class ButtonComponent: Component {
             
             self.updateGradientBackground(component: component, contentContainerView: contentContainerView, size: size, cornerRadius: cornerRadius, transition: transition)
 
-            if component.background.style == .glass, component.background.color.alpha > 1.0 - .ulpOfOne {
+            if !GlassBackgroundView.classicAppearance, component.background.style == .glass, component.background.color.alpha > 1.0 - .ulpOfOne {
                 self.updateGlassEffect(component: component, size: size, cornerRadius: cornerRadius, transition: transition)
             } else {
                 self.removeGlassEffect(transition: transition)

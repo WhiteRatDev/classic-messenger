@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import AppBundle
+import ClassicMessengerPolicy
 
 /// A shape drawn with an image captured from iOS 27 glass instead of live glass: what the chat shows per message
 /// without bubbles, where live glass costs a backdrop effect per button. Laid out as GlassBackgroundView is: content goes
@@ -8,14 +9,28 @@ import AppBundle
 public final class StaticGlassBackgroundView: UIView {
     public let contentView: UIView
     private let imageView: UIImageView
+    /// Classic Messenger: a plain fill in place of the glass image. The content still spans the shape,
+    /// as it does with the glass.
+    private let classicFillView: UIView?
 
     override public init(frame: CGRect) {
         self.imageView = UIImageView()
         self.imageView.isUserInteractionEnabled = false
         self.contentView = UIView()
 
+        if ClassicMessengerPolicy.blocksLiquidGlass {
+            let classicFillView = UIView()
+            classicFillView.isUserInteractionEnabled = false
+            self.classicFillView = classicFillView
+        } else {
+            self.classicFillView = nil
+        }
+
         super.init(frame: frame)
 
+        if let classicFillView = self.classicFillView {
+            self.addSubview(classicFillView)
+        }
         self.addSubview(self.imageView)
         self.addSubview(self.contentView)
     }
@@ -31,6 +46,27 @@ public final class StaticGlassBackgroundView: UIView {
             view.frame = frame
         }
         setFrame(self.contentView, CGRect(origin: CGPoint(), size: size))
+
+        if let classicFillView = self.classicFillView {
+            // Classic Messenger: the glass image is never drawn; an opaque fill of the same shape takes
+            // its place, so the controls over media keep their contrast without any glass effect.
+            self.imageView.image = nil
+            self.imageView.isHidden = true
+            let color: UIColor
+            switch tint {
+            case .panel:
+                color = isDark ? UIColor(white: 0.14, alpha: 1.0) : UIColor(white: 1.0, alpha: 1.0)
+            case let .color(tintColor):
+                color = tintColor
+            case .media:
+                color = UIColor(white: 0.0, alpha: 0.3)
+            }
+            classicFillView.backgroundColor = color
+            classicFillView.layer.cornerRadius = cornerRadius
+            setFrame(classicFillView, CGRect(origin: CGPoint(), size: size))
+            return
+        }
+
         guard let (image, margins) = StaticGlassImageCache.shared.image(size: size, cornerRadius: cornerRadius, isDark: isDark, tint: tint) else {
             self.imageView.image = nil
             return

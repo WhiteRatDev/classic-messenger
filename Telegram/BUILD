@@ -1927,6 +1927,8 @@ plist_fragment(
         <integer>1</integer>
         <integer>2</integer>
     </array>
+    <key>UIDesignRequiresCompatibility</key>
+    <true/>
     <key>UIFileSharingEnabled</key>
     <false/>
     <key>UILaunchStoryboardName</key>

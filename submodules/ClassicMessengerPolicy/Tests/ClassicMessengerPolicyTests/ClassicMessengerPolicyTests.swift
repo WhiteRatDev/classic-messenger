@@ -90,6 +90,11 @@ final class ClassicMessengerPolicyTests: XCTestCase {
         XCTAssertFalse(ClassicMessengerPolicy.miniAppsEnabled)
     }
 
+    func testLiquidGlassIsDisabled() {
+        XCTAssertFalse(ClassicMessengerPolicy.liquidGlassEnabled)
+        XCTAssertTrue(ClassicMessengerPolicy.blocksLiquidGlass)
+    }
+
     func testEveryWebViewLaunchKindIsBlocked() {
         XCTAssertTrue(ClassicMessengerPolicy.blocksLaunch(.botApp))
         XCTAssertTrue(ClassicMessengerPolicy.blocksLaunch(.game))

@@ -326,6 +326,11 @@ public final class ChatTextInputMediaRecordingButton: TGModernConversationInputM
     
     /// Whether the server has switched the liquid glass blob off, bringing back the previous one.
     private var isGlassRecordingBlobDisabled: Bool {
+        if GlassBackgroundView.classicAppearance {
+            // Classic Messenger: no glass blob, so the recording uses the plain colour blob of
+            // Telegram 12 (`VoiceBlobView`) at every microphone level.
+            return true
+        }
         return ChatRecordingBlobKillswitch.isActive(appConfigurationValue: self.context.getAppConfigValue)
     }
 

@@ -30,6 +30,10 @@ require, for people who want the older interface on a device Apple no longer upd
 - **Instant View**, media, stickers, reactions, stories — upstream behaviour.
 - **The Telegram 12 chat list and Settings tab** — forced in code (`SharedAccountContext`), so
   neither a server killswitch nor a remembered value can switch them to the 13.x redesigns.
+- **No liquid glass** — every glass surface (message input panel, navigation bars, context menus,
+  the send button, reaction and badge plates, the recording blob, the call status bar) is drawn as
+  a flat, opaque Telegram 12 surface, and `UIDesignRequiresCompatibility` keeps iOS 26's own design
+  out of the app. See [Liquid glass is removed](#liquid-glass-is-removed).
 - **A single, fail-closed URL router** — see [Mini Apps](#mini-apps-are-disabled).
 
 ## What is limited or unavailable, and why
@@ -72,6 +76,30 @@ link, because only Telegram's resolver understands that marker.
 Mini Apps are *not* merely hidden from menus: a Mini App that is launched by a stale cache entry, a
 notification, a deep link or a message button still ends at a factory that refuses it.
 
+## Liquid glass is removed
+
+The upstream client renders its chrome with Apple's liquid glass: `UIGlassEffect` on iOS 26 and
+later, and a custom backdrop-blur "glass" on older versions. This build refuses both, so the
+interface is the flat Telegram 12 one on every supported iOS, including 16.7.15.
+
+The switch is the same kind of constant as the Mini Apps one:
+
+```swift
+public static let liquidGlassEnabled = false
+```
+
+`GlassBackgroundView` — the component every glass surface is built from — reads it and draws a
+plain opaque fill instead: the theme panel colour for panels, the color itself for tinted glass,
+and nothing for glass that is meant to be clear over media. Its glass shadows, rims, sheen and
+shape-merging are not created; the send button takes its solid path; the recording blob is the
+previous plain `VoiceBlobView`; the call status bar's liquid crests are drawn flat. The pre-rendered
+glass images used per message in chats without bubbles (`StaticGlassBackground`) are replaced by
+flat fills too. The app's `Info.plist` also carries `UIDesignRequiresCompatibility`, which keeps
+iOS 26 from applying its system-wide design to any control this build does not draw itself.
+
+The sources are unchanged in behaviour: the change is in rendering, not in MTProto, TLS, crypto or
+security fixes.
+
 ## Build
 
 Nothing is built locally. The workflow builds the app on a GitHub-hosted macOS arm64 runner
@@ -94,9 +122,10 @@ commit cannot consume an hour of runner time (or publish a Release) by accident.
 What the run does, in order:
 
 1. Checks out the repository and every submodule, and fails loudly if one did not resolve.
-2. Runs the policy XCTest suite with SwiftPM (`submodules/ClassicMessengerPolicy`, 14 tests):
+2. Runs the policy XCTest suite with SwiftPM (`submodules/ClassicMessengerPolicy`, 15 tests):
    ordinary links and deep links must pass, Mini App launch markers and unknown schemes must be
-   blocked, and every WebView launch kind must be refused. Seconds, not minutes.
+   blocked, every WebView launch kind must be refused, and the Mini Apps and liquid-glass switches
+   must stay off. Seconds, not minutes.
 3. Copies the tree to `/Users/Shared/classic-messenger` — a path that does not change between
    runs, so compiled-in source paths and Bazel action keys are stable.
 4. Writes the build configuration from `build-system/appstore-configuration.json`, replacing the
@@ -185,7 +214,11 @@ workflow says so explicitly if it cannot.
 | `submodules/TelegramUI/Sources/OpenUrl.swift` | The router gate |
 | `submodules/TelegramUI/Sources/SharedAccountContext.swift` | Forces the Telegram 12 chat list and Settings tab |
 | `submodules/TelegramUIPreferences/Sources/ExperimentalUISettings.swift` | A11 defaults on: compressed emoji cache, no background animation, no image-content analysis, no language recognition |
-| `Telegram/BUILD`, `Telegram/Telegram-iOS/Telegram.icon` | Display name and icon |
+| `submodules/TelegramUI/Components/GlassBackgroundComponent/` | The central glass renderer draws a flat opaque fill; glass shadows, sheen, rims and shape merging are off |
+| `submodules/TelegramUI/Components/StaticGlassBackground/` | The per-message pre-rendered glass images are replaced by flat fills |
+| `submodules/TelegramUI/Components/ButtonComponent/`, `.../Chat/ChatTextInputActionButtonsNode/`, `.../ChatTextInputMediaRecordingButton/` | No glass button sheen, no glass send button, no glass recording blob |
+| `submodules/TelegramCallsUI/` | Call status-bar crests drawn flat; glass-shape prewarming skipped |
+| `Telegram/BUILD`, `Telegram/Telegram-iOS/Telegram.icon`, `Telegram/Telegram-iOS/Info.plist` | Display name, icon, and `UIDesignRequiresCompatibility` against the iOS 26 design |
 | `build-system/Make/BuildConfiguration.py` | Moves the copied fake profiles' `ExpirationDate` forward; rules_apple rejects an expired profile, and the committed test profiles expired in 2026 |
 | `tools/inspect_ipa.py`, `docs/verification.md` | A platform-independent check of a downloaded IPA, and the evidence for the published one |
 | `.github/workflows/build.yml` | The build, verification and release pipeline |

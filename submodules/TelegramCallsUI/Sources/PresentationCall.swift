@@ -14,6 +14,7 @@ import AccountContext
 import DeviceProximity
 import PhoneNumberFormat
 import LiquidGlassShapes
+import GlassBackgroundComponent
 
 public final class PresentationCallImpl: PresentationCall {
     public let context: AccountContext
@@ -207,7 +208,9 @@ public final class PresentationCallImpl: PresentationCall {
         enableTCP: Bool,
         preferredVideoCodec: String?
     ) {
-        prewarmLiquidGlassShapes([.crest])
+        if !GlassBackgroundView.classicAppearance {
+            prewarmLiquidGlassShapes([.crest])
+        }
         
         self.context = context
         self.audioSession = audioSession

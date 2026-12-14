@@ -20,6 +20,7 @@ import TemporaryCachedPeerDataManager
 import CallsEmoji
 import TdBinding
 import LiquidGlassShapes
+import GlassBackgroundComponent
 
 private extension PresentationGroupCallState {
     static func initialValue(myPeerId: PeerId, title: String?, scheduleTimestamp: Int32?, subscribedToScheduled: Bool, isChannel: Bool) -> PresentationGroupCallState {
@@ -906,7 +907,9 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
         unmuteByDefault: Bool? = nil,
         isRtmpStream: Bool = false
     ) {
-        prewarmLiquidGlassShapes([.crest])
+        if !GlassBackgroundView.classicAppearance {
+            prewarmLiquidGlassShapes([.crest])
+        }
         
         self.account = accountContext.account
         self.accountContext = accountContext

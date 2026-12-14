@@ -55,6 +55,7 @@ import WalletContext
 import WalletSendScreen
 import PasscodeCore
 import LiquidGlassShapes
+import GlassBackgroundComponent
 import MTProtoRustEngine
 import ChatControllerInteraction
 import ChatMediaSend
@@ -444,7 +445,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         
         hostView.containerView.layer.addSublayer(MetalEngine.shared.rootLayer)
         // On the first start after an update, compile the pipelines that would otherwise stall their first use.
-        if MetalEngine.shared.pipelineCache.isFresh {
+        if MetalEngine.shared.pipelineCache.isFresh && !GlassBackgroundView.classicAppearance {
             prewarmLiquidGlassShapes([.crest], qos: .utility)
         }
         

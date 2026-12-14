@@ -373,6 +373,10 @@ public final class ChatTextInputActionButtonsNode: ASDisplayNode, ChatSendMessag
     
     /// Bubble mode off: whether the send button is glass (not a paid one, which keeps its own colour).
     public func usesSendButtonGlass(interfaceState: ChatPresentationInterfaceState) -> Bool {
+        if GlassBackgroundView.classicAppearance {
+            // Classic Messenger: the flat, solid send button of Telegram 12, never the glass one.
+            return false
+        }
         return !interfaceState.bubbleCorners.bubbleMode && self.customSendColor == nil
     }
     

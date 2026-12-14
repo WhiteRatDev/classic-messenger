@@ -38,6 +38,16 @@ public enum ClassicMessengerPolicy {
     /// no server configuration and no debug flag can turn it back on.
     public static let miniAppsEnabled = false
 
+    /// The single switch that turns Telegram's liquid-glass surfaces off. Like `miniAppsEnabled` it
+    /// is a `let`: the UI modules read it and draw plain, opaque surfaces instead, so no theme,
+    /// debug setting or server value can bring the glass back.
+    public static let liquidGlassEnabled = false
+
+    /// Whether liquid-glass surfaces (and the shader animations that go with them) are refused.
+    public static var blocksLiquidGlass: Bool {
+        return !self.liquidGlassEnabled
+    }
+
     /// Schemes the app may route. `http`/`https` reach Safari or Telegram's own web pages,
     /// `tg` (and the app-specific scheme) reach the deep-link resolver, and `tel`, `mailto` and
     /// `calshow` are ordinary system hand-offs.

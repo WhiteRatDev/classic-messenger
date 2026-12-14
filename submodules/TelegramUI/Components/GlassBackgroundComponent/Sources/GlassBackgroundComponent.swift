@@ -6,6 +6,7 @@ import ComponentDisplayAdapters
 import UIKitRuntimeUtils
 import CoreImage
 import AppBundle
+import ClassicMessengerPolicy
 
 private final class ContentContainer: UIView {
     private let maskContentView: UIView
@@ -566,6 +567,11 @@ public class GlassBackgroundView: UIView {
     private let legacyHighlightContainerView: UIView?
     private let legacyHighlightClippingContext: ClippingShapeContext?
     private var glassHighlightRecognizer: GlassHighlightGestureRecognizer?
+
+    /// Classic Messenger: the plain, opaque background that replaces the glass. It is the only
+    /// background this view draws while `classicAppearance` is true.
+    private let classicFillView: UIView?
+    private var classicFillMaskLayer: CAShapeLayer?
     
     private var nativeView: UIVisualEffectView?
     private var nativeViewClippingContext: ClippingShapeContext?
@@ -653,6 +659,11 @@ public class GlassBackgroundView: UIView {
 
     public static var useCustomGlassImpl: Bool = false
 
+    /// Classic Messenger: no liquid glass at all. When `ClassicMessengerPolicy` refuses the glass,
+    /// every surface draws a plain opaque fill instead of a glass effect, on every supported iOS
+    /// version, so the app looks the same on iOS 16 and on iOS 26 and later.
+    public static let classicAppearance: Bool = ClassicMessengerPolicy.blocksLiquidGlass
+
     /// The backdrop luminance native glass sees (`EffectSettingsContainerView`'s limits, applied to every luma UIKit
     /// reports by the `backdropLayer:didChangeLuma:` override in UIKitRuntimeUtils): the whole range on the theme's
     /// side of the luminance at which UIKit would flip the glass to the other appearance, so it adapts to its
@@ -674,7 +685,22 @@ public class GlassBackgroundView: UIView {
     }
 
     public override init(frame: CGRect) {
-        if #available(iOS 26.0, *), !GlassBackgroundView.useCustomGlassImpl {
+        if GlassBackgroundView.classicAppearance {
+            self.legacyView = nil
+            self.legacyHighlightContainerView = nil
+            self.legacyHighlightClippingContext = nil
+
+            self.nativeView = nil
+            self.nativeViewClippingContext = nil
+            self.nativeParamsView = nil
+
+            self.foregroundView = nil
+            self.shadowView = nil
+
+            let classicFillView = UIView()
+            classicFillView.isUserInteractionEnabled = false
+            self.classicFillView = classicFillView
+        } else if #available(iOS 26.0, *), !GlassBackgroundView.useCustomGlassImpl {
             self.legacyView = nil
             self.legacyHighlightContainerView = nil
             self.legacyHighlightClippingContext = nil
@@ -692,6 +718,7 @@ public class GlassBackgroundView: UIView {
             
             self.foregroundView = nil
             self.shadowView = nil
+            self.classicFillView = nil
         } else {
             self.legacyView = LegacyGlassView(frame: CGRect())
             let legacyHighlightContainerView = UIView()
@@ -705,6 +732,7 @@ public class GlassBackgroundView: UIView {
             self.foregroundView = UIImageView()
             
             self.shadowView = UIImageView()
+            self.classicFillView = nil
         }
         
         self.maskContainerView = UIView()
@@ -719,6 +747,10 @@ public class GlassBackgroundView: UIView {
         self.contentContainer = ContentContainer(maskContentView: self.maskContentView)
         
         super.init(frame: frame)
+
+        if let classicFillView = self.classicFillView {
+            self.addSubview(classicFillView)
+        }
         
         if let shadowView = self.shadowView {
             self.addSubview(shadowView)
@@ -762,7 +794,7 @@ public class GlassBackgroundView: UIView {
             }
             var views = self.contentView.subviews
             for subview in self.subviews {
-                if subview === self.shadowView || subview === self.nativeParamsView || subview === self.legacyView || subview === self.foregroundView || subview === self.contentContainer || subview === self.legacyHighlightContainerView {
+                if subview === self.shadowView || subview === self.nativeParamsView || subview === self.legacyView || subview === self.foregroundView || subview === self.contentContainer || subview === self.legacyHighlightContainerView || subview === self.classicFillView {
                     continue
                 }
                 views.append(subview)
@@ -1011,6 +1043,35 @@ public class GlassBackgroundView: UIView {
         if let nativeParamsView = self.nativeParamsView {
             transition.setFrame(view: nativeParamsView, frame: CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: size))
         }
+        if let classicFillView = self.classicFillView {
+            transition.setFrame(view: classicFillView, frame: CGRect(origin: CGPoint(), size: size))
+
+            switch shape {
+            case let .roundedRect(cornerRadius):
+                if let classicFillMaskLayer = self.classicFillMaskLayer {
+                    self.classicFillMaskLayer = nil
+                    classicFillMaskLayer.removeFromSuperlayer()
+                    classicFillView.layer.mask = nil
+                }
+                transition.setCornerRadius(layer: classicFillView.layer, cornerRadius: min(cornerRadius, min(size.width, size.height) * 0.5))
+            case let .customRoundedRect(cornerRadii):
+                transition.setCornerRadius(layer: classicFillView.layer, cornerRadius: 0.0)
+                let maskLayer: CAShapeLayer
+                if let current = self.classicFillMaskLayer {
+                    maskLayer = current
+                } else {
+                    maskLayer = CAShapeLayer()
+                    maskLayer.fillColor = UIColor.black.cgColor
+                    self.classicFillMaskLayer = maskLayer
+                    classicFillView.layer.mask = maskLayer
+                }
+                transition.setFrame(layer: maskLayer, frame: CGRect(origin: CGPoint(), size: size))
+                transition.setShapeLayerPath(layer: maskLayer, path: GlassBackgroundView.generateRoundedRectPath(size: size, cornerRadii: cornerRadii))
+            }
+
+            classicFillView.backgroundColor = GlassBackgroundView.classicFillColor(tintColor: tintColor, isDark: isDark)
+            transition.setAlpha(view: classicFillView, alpha: isVisible ? 1.0 : 0.0)
+        }
         transition.setFrame(view: self.maskContainerView, frame: CGRect(origin: CGPoint(), size: CGSize(width: size.width + shadowInset * 2.0, height: size.height + shadowInset * 2.0)))
         transition.setFrame(view: self.maskContentView, frame: CGRect(origin: CGPoint(x: shadowInset, y: shadowInset), size: size))
         if let foregroundView = self.foregroundView {
@@ -1072,7 +1133,7 @@ public final class GlassBackgroundContainerView: UIView {
     /// Whether containers merge the glass shapes in them: native glass does, the custom implementation (before iOS 26, or
     /// `GlassBackgroundView.useCustomGlassImpl`) only stacks them.
     public static var mergesShapes: Bool {
-        if #available(iOS 26.0, *), !GlassBackgroundView.useCustomGlassImpl {
+        if #available(iOS 26.0, *), !GlassBackgroundView.useCustomGlassImpl, !GlassBackgroundView.classicAppearance {
             return true
         }
         return false
@@ -1080,7 +1141,7 @@ public final class GlassBackgroundContainerView: UIView {
 
     public init(spacing: CGFloat = 7.0) {
         self.spacing = spacing
-        if #available(iOS 26.0, *), !GlassBackgroundView.useCustomGlassImpl {
+        if #available(iOS 26.0, *), !GlassBackgroundView.useCustomGlassImpl, !GlassBackgroundView.classicAppearance {
             let effect = UIGlassContainerEffect()
             effect.spacing = spacing
             let nativeView = UIVisualEffectView(effect: effect)
@@ -1369,6 +1430,23 @@ public extension GlassBackgroundView {
         )
     }
     
+    /// Classic Messenger: the opaque colour that stands in for a glass tint. Panel surfaces use the
+    /// theme's own panel colour (white in light, near-black in dark), a coloured glass keeps its
+    /// colour, and a deliberately see-through glass stays see-through, since it sits over media.
+    static func classicFillColor(tintColor: TintColor, isDark: Bool) -> UIColor {
+        switch tintColor.kind {
+        case .panel, .untinted:
+            return isDark ? UIColor(white: 0.14, alpha: 1.0) : UIColor(white: 1.0, alpha: 1.0)
+        case .clear:
+            return .clear
+        case let .custom(style, color):
+            if style == .clear {
+                return .clear
+            }
+            return color
+        }
+    }
+
     static func generateLegacyGlassImage(size: CGSize, inset: CGFloat, borderWidthFactor: CGFloat = 1.0, isDark: Bool, fillColor: UIColor) -> UIImage {
         var size = size
         if size == .zero {

@@ -16,6 +16,7 @@ import ButtonComponent
 import LottieComponent
 import GlassBarButtonComponent
 import ChatTextInputMediaRecordingButton
+import GlassBackgroundComponent
 
 /// Dictation's "Learn More" (Settings ▸ Data and Storage ▸ Dictation): what on-device speech recognition is, laid out as
 /// Telegram for Android's sheet (the voice turning into text over the microphone, then three points), in the style of
@@ -105,8 +106,9 @@ private final class SpeechToTextInfoSheetContent: CombinedComponent {
             let spacing: CGFloat = 16.0
             var contentSize = CGSize(width: context.availableSize.width, height: 18.0)
 
-            // The chat's recording blob, as the mic button picks it.
-            let usesGlassBlob = !ChatRecordingBlobKillswitch.isActive(appConfigurationValue: component.context.getAppConfigValue)
+            // The chat's recording blob, as the mic button picks it. Classic Messenger never picks the
+            // glass one, since glass is disabled there.
+            let usesGlassBlob = !GlassBackgroundView.classicAppearance && !ChatRecordingBlobKillswitch.isActive(appConfigurationValue: component.context.getAppConfigValue)
             let animation = animation.update(
                 component: SpeechToTextAnimationComponent(
                     accentColor: linkColor,
