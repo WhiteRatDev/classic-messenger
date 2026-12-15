@@ -47,37 +47,8 @@ env:
   CACHE_VERSION: v1
 
 jobs:
-  policy-tests:
-    name: Mini Apps and URL policy tests
-    runs-on: xcode-27
-    timeout-minutes: 20
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@v4
-
-      - name: Select the Xcode version from versions.json
-        run: |
-          set -euo pipefail
-          XCODE_VERSION="$(python3 -c 'import json; print(json.load(open("versions.json"))["xcode"])')"
-          XCODE_PATH="/Applications/Xcode_${XCODE_VERSION}.app"
-          if [[ ! -d "$XCODE_PATH" ]]; then
-            echo "::error::Xcode ${XCODE_VERSION} is not installed on this runner image. Installed:"
-            ls -1 /Applications | grep -i '^Xcode' || true
-            exit 1
-          fi
-          sudo xcode-select -s "$XCODE_PATH/Contents/Developer"
-          xcodebuild -version
-          swift --version
-
-      # The same XCTest suite Bazel builds as //submodules/ClassicMessengerPolicy:ClassicMessengerPolicyTests.
-      # SwiftPM takes seconds, so a policy regression fails here instead of 90 minutes into the build.
-      - name: Run the ClassicMessengerPolicy tests
-        working-directory: submodules/ClassicMessengerPolicy
-        run: swift test --parallel
-
   build:
     name: Build, verify and upload the IPA
-    needs: policy-tests
     runs-on: xcode-27
     # A cold Bazel build of the whole app is long; the ceiling leaves room for the caches and the
     # artifact upload on top of the compile.
@@ -116,6 +87,13 @@ jobs:
           sudo xcode-select -s "$XCODE_PATH/Contents/Developer"
           xcodebuild -version
           sw_vers
+
+      # The same XCTest suite Bazel builds as //submodules/ClassicMessengerPolicy:ClassicMessengerPolicyTests.
+      # SwiftPM takes seconds, so a policy regression fails before the long build starts. It runs inside
+      # this job rather than before it so the run needs one arm64 macOS assignment, not two.
+      - name: Run the ClassicMessengerPolicy tests
+        working-directory: submodules/ClassicMessengerPolicy
+        run: swift test --parallel
 
       # --- Caches -------------------------------------------------------------------------------
       # The runner is a fresh VM every time. These three caches only make a rebuild cheaper; Bazel
