@@ -2,8 +2,8 @@ name: Build Classic Messenger IPA
 
 # The only build path for Classic Messenger: a GitHub-hosted macOS arm64 runner, the upstream
 # Make.py/Bazel pipeline, and the fake (unsigned) codesigning material committed in
-# build-system/fake-codesigning. A push builds and uploads the IPA as a workflow artifact; a manual
-# run can also publish a GitHub Release.
+# build-system/fake-codesigning. A build is always an explicit action; nothing is built or
+# published by a push.
 #
 # The runner label follows versions.json: xcode-27 carries Xcode 27.1 (the repository's "xcode"
 # version) and Bazel 9.x, and is free for public repositories.
@@ -23,12 +23,6 @@ on:
         required: false
         type: string
         default: ""
-  push:
-    branches: [ master ]
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
-      - "LICENSE"
 
 concurrency:
   group: build-${{ github.ref }}
