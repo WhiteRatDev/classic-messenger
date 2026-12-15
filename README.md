@@ -19,7 +19,7 @@ require, for people who want the older interface on a device Apple no longer upd
 | Minimum iOS | reads `MinimumOSVersion` from the built app; installs on 16.7.15 |
 | Signing | fake self-signed identity, no Apple signing or APNs, see [Install](#install) |
 | Build | [`.github/workflows/build.yml`](.github/workflows/build.yml) on `xcode-27` |
-| Verified build | [`build-37958`](https://github.com/WhiteRatDev/classic-messenger/releases/tag/build-37958), evidence in [docs/verification.md](docs/verification.md) |
+| Verified build | [`build-37964`](https://github.com/WhiteRatDev/classic-messenger/releases/tag/build-37964), evidence in [docs/verification.md](docs/verification.md) |
 
 ## What works
 
