@@ -8,24 +8,27 @@ independent download of that file.
 
 | | |
 | --- | --- |
-| Workflow run | [run 49558707259](https://github.com/WhiteRatDev/classic-messenger/actions/runs/49558707259) (#23) |
+| Workflow run | [run 49844310739](https://github.com/WhiteRatDev/classic-messenger/actions/runs/49844310739) (#29) |
 | Trigger | `workflow_dispatch` with `publish_release=yes` |
-| Commit | `4b69eb40b27c66b3d797b2cd5a39e2e5dae1f333` (`master`) |
-| Started / finished | 2026-12-15T14:06:30Z / 2026-12-15T15:03:21Z (56 m 51 s) |
+| Commit | `9d84ab0f364a3b220aad4064d7097f8082f51493` (`master`) |
+| Started / finished | 2026-12-16T16:18:49Z / 2026-12-16T17:18:30Z (59 m 41 s) |
 | Job | `Build, verify and upload the IPA`: success — one job; the policy tests run inside it |
-| Build step | 2026-12-15T14:15:02Z → 2026-12-15T15:02:40Z (47 m 38 s, Bazel caches restored) |
+| Build step | 2026-12-16T16:27:58Z → 2026-12-16T17:16:54Z (48 m 56 s, Bazel caches restored) |
 | Runner | GitHub-hosted `xcode-27`: macOS 27.0.1, image `20261123.0387.2`, arm64 |
 | Toolchain | Xcode 27.1 (27A9275) and Bazel 9.2.0, both pinned by `versions.json` |
-| App | Telegram 13.5, build 37964, `release_arm64` |
+| App | Telegram 13.5, build 37966, `release_arm64` |
 
-This is the first published build that includes the liquid-glass removal (`f39ca92f`) and the
-single-job, explicit-dispatch workflow. Earlier releases `build-37958` and `build-37960` predate it.
+This is the first published build that includes the always-on Power Saving lock for the A11
+(`9d84ab0f`). It also includes the liquid-glass removal (`f39ca92f`) and the single-job,
+explicit-dispatch workflow. Earlier releases `build-37958` and `build-37960` predate the glass
+removal, and `build-37964` predates the Power Saving lock.
 
 One caveat about the build number: in CI it is `git rev-list --count HEAD` + `build_number_offset`
-(3731), computed on a full clone, hence 37964. A shallow local clone reports a smaller count; the
-workflow is the authority.
+(3731), computed on a full clone, hence 37966 (two commits after `4b69eb40`, which produced 37964:
+the documentation commit `fa563161` and the Power Saving commit `9d84ab0f`). A shallow local clone
+reports a smaller count; the workflow is the authority.
 
-### Why there were no builds between #6 and #23
+### Why there were no builds between #6 and #23, and between #23 and #29
 
 Runs #7–#22 (2026-12-14T14:08Z → 2026-12-15T14:05Z) produced no IPA. They requested the arm64
 `xcode-27` runner; the jobs stayed queued with no runner assigned and were cancelled before any step
@@ -36,18 +39,22 @@ While waiting, `e923f139` merged the policy tests into the build job so a run ne
 assignment instead of two, and `4b69eb40` made the workflow dispatch-only. Run #23 was the first
 run to be assigned an `xcode-27` runner.
 
+The same capacity problem recurred after #23: runs #24–#28, dispatched for `9d84ab0f`, all queued
+for 15 minutes and were cancelled with no runner assigned. Run #29 was assigned an `xcode-27`
+runner at 2026-12-16T16:19:25Z and succeeded.
+
 ## The deliverable
 
-Release: <https://github.com/WhiteRatDev/classic-messenger/releases/tag/build-37964>
+Release: <https://github.com/WhiteRatDev/classic-messenger/releases/tag/build-37966>
 
 | Asset | Bytes | Notes |
 | --- | --- | --- |
-| `ClassicMessenger.ipa` | 89 951 895 | the client |
+| `ClassicMessenger.ipa` | 89 952 025 | the client |
 | `ClassicMessenger.ipa.sha256` | 87 | `shasum -a 256` format |
-| `ClassicMessenger.DSYMs.zip` | 229 193 670 | debug symbols for this build |
+| `ClassicMessenger.DSYMs.zip` | 229 190 367 | debug symbols for this build |
 
 ```
-6b52630744b2f2d8f842db9a8a6cbb752692c885214ef1662db893574f1b3ff0  ClassicMessenger.ipa
+a50e2310da47d8c2dee39692453ff0b8710457734808ab328eaef5f979dc1234  ClassicMessenger.ipa
 ```
 
 This hash was produced twice: by the workflow (`shasum -a 256` in the Verify step) and again after
@@ -68,7 +75,7 @@ Info.plist:
   ok  CFBundleIdentifier = ph.telegra.Telegraph
   ok  CFBundleDisplayName = Classic Messenger
   ok  CFBundleShortVersionString = 13.5
-  ok  CFBundleVersion = 37964
+  ok  CFBundleVersion = 37966
 Architecture:
   Non-fat file: build/verify/Payload/Telegram.app/Telegram is architecture: arm64
 Deployment target:
@@ -84,7 +91,7 @@ Format=app bundle with Mach-O thin (arm64)
 CodeDirectory v=20400 size=1389 flags=0x0(none) hashes=33+7 location=embedded
 Signature size=1818
 Authority=Apple Distribution: Telegram FZ-LLC (C67CF9S4VU)
-Signed Time=Dec 15, 2026 at 3:01:48 PM
+Signed Time=Dec 16, 2026 at 5:16:41 PM
 Info.plist entries=59
   note  the code signature is intact, but it chains to the fake self-signed identity, not to Apple
 Bundled extensions:
@@ -94,26 +101,26 @@ NotificationContentExtension.appex
 NotificationServiceExtensionv1.appex
 ShareExtension.appex
 WidgetExtension.appex
-IPA: 86M (89951895 bytes)
-SHA256: 6b52630744b2f2d8f842db9a8a6cbb752692c885214ef1662db893574f1b3ff0
-dSYMs: 225M
+IPA: 86M (89952025 bytes)
+SHA256: a50e2310da47d8c2dee39692453ff0b8710457734808ab328eaef5f979dc1234
+dSYMs: 224M
 ```
 
 The step also wrote and printed `BUILD-INFO.txt`:
 
 ```
-Classic Messenger 13.5 (37964)
+Classic Messenger 13.5 (37966)
 
-- Commit: 4b69eb40b27c66b3d797b2cd5a39e2e5dae1f333
+- Commit: 9d84ab0f364a3b220aad4064d7097f8082f51493
 - Branch: master
 - Bundle identifier: ph.telegra.Telegraph
 - Architecture: arm64 (device, release)
 - MinimumOSVersion: 15.0
-- IPA size: 89951895 bytes
-- SHA256 (ClassicMessenger.ipa): 6b52630744b2f2d8f842db9a8a6cbb752692c885214ef1662db893574f1b3ff0
+- IPA size: 89952025 bytes
+- SHA256 (ClassicMessenger.ipa): a50e2310da47d8c2dee39692453ff0b8710457734808ab328eaef5f979dc1234
 - Runner: macos27 20261123.0387.2 (ARM64)
 - Xcode: Xcode 27.1 Build version 27A9275
-- Built: 2026-12-15T15:02:46Z
+- Built: 2026-12-16T17:17:42Z
 ```
 
 What each line establishes, and its limit:
@@ -135,28 +142,34 @@ What each line establishes, and its limit:
   `build-system/fake-codesigning`, not an Apple-trusted identity; `codesign` itself reports the chain
   as the fake self-signed one. This is the expected state of an unsigned build.
 
+The Verify step does not contain a runtime check for the Power Saving lock: the lock is compiled
+into `TelegramUIPreferences` and `TelegramUIFramework` sources that are built by Bazel, and its
+constant is pinned by a unit test (below). Whether the built app behaves as intended on a device is
+listed under *Not tested*.
+
 ## Policy tests
 
 The build job's `Run the ClassicMessengerPolicy tests` step builds `submodules/ClassicMessengerPolicy`
-with SwiftPM and runs its XCTest suite: **15 test methods passed** (`Build complete! (35.92 sec)`
-in the log; the test invocations ran from 14:11:38Z to 14:11:39Z).
+with SwiftPM and runs its XCTest suite: **16 test methods passed** (`Build complete! (43.73 sec)`
+in the log; the test invocations ran from 16:24:27Z to 16:24:28Z).
 
 ```
-[1/15]  testAppNameQueryIsBlocked
-[2/15]  testAppSchemeIsAllowedWhenConfigured
-[3/15]  testBlockedMessagesAreUserFacing
-[4/15]  testMalformedInputIsBlocked
-[5/15]  testEveryWebViewLaunchKindIsBlocked
-[6/15]  testLiquidGlassIsDisabled
-[7/15]  testMiniAppsAreDisabled
-[8/15]  testOrdinaryWebLinksAreAllowed
-[9/15]  testOrdinaryDeepLinksAreAllowed
-[10/15] testQueryKeyMatchingIsCaseInsensitive
-[11/15] testStartAppQueryIsBlocked
-[12/15] testStartAppOnANonTelegramHostIsNotTreatedAsAMiniApp
-[13/15] testSystemHandOffSchemesAreAllowed
-[14/15] testUnknownSchemesAreBlocked
-[15/15] testTelegramProfileAndPostLinksAreAllowed
+[1/16]  testAppSchemeIsAllowedWhenConfigured
+[2/16]  testAppNameQueryIsBlocked
+[3/16]  testA11PowerSavingIsEnabled
+[4/16]  testBlockedMessagesAreUserFacing
+[5/16]  testLiquidGlassIsDisabled
+[6/16]  testEveryWebViewLaunchKindIsBlocked
+[7/16]  testOrdinaryDeepLinksAreAllowed
+[8/16]  testMalformedInputIsBlocked
+[9/16]  testMiniAppsAreDisabled
+[10/16] testStartAppOnANonTelegramHostIsNotTreatedAsAMiniApp
+[11/16] testQueryKeyMatchingIsCaseInsensitive
+[12/16] testOrdinaryWebLinksAreAllowed
+[13/16] testStartAppQueryIsBlocked
+[14/16] testTelegramProfileAndPostLinksAreAllowed
+[15/16] testSystemHandOffSchemesAreAllowed
+[16/16] testUnknownSchemesAreBlocked
 ```
 
 These pin the router's decisions: ordinary links and deep links pass; `?startapp=` / `?appname=`
@@ -164,6 +177,9 @@ on Telegram hosts, unknown schemes and malformed input fail closed; `?startapp=`
 host stays an ordinary link; every WebView launch kind is refused. `testMiniAppsAreDisabled` and
 `testLiquidGlassIsDisabled` pin the two constants (`miniAppsEnabled`, `liquidGlassEnabled`) to
 `false`, so neither can be switched by a debug flag, server setting or URL.
+`testA11PowerSavingIsEnabled` pins `a11PowerSavingEnabled` to `true`, the constant that makes
+`EnergyUsageSettings.default` and `EnergyUsageSettings.init(from:)` return
+`alwaysPowerSavingDefault` (Power Saving "Always", all seven heavy-work flags off).
 
 The `swift test` output also contains `Test run with 0 tests in 0 suites passed after 0.001
 seconds` — that is the separate swift-testing runner finding no swift-testing tests. The XCTest
@@ -176,14 +192,14 @@ The Release asset was downloaded and inspected on Windows with a self-contained 
 tools, no trust in the log:
 
 ```
-IPA: C:\Users\telef\AppData\Local\Temp\cm-verify-37964\ClassicMessenger.ipa
-SHA256: 6b52630744b2f2d8f842db9a8a6cbb752692c885214ef1662db893574f1b3ff0
-Bytes: 89951895
+IPA: C:\Users\telef\AppData\Local\Temp\opencode\ClassicMessenger-37966.ipa
+SHA256: a50e2310da47d8c2dee39692453ff0b8710457734808ab328eaef5f979dc1234
+Bytes: 89952025
 Payload entries: ['Telegram.app']
 CFBundleIdentifier: ph.telegra.Telegraph
 CFBundleDisplayName: Classic Messenger
 CFBundleShortVersionString: 13.5
-CFBundleVersion: 37964
+CFBundleVersion: 37966
 MinimumOSVersion: 15.0
 Main executable architectures: {'arm64'}
 Mini Apps refusal found in: ['Frameworks/TelegramUIFramework.framework/TelegramUIFramework']
@@ -192,12 +208,13 @@ Frameworks: ['MtProtoKitFramework.framework', 'PostboxFramework.framework',
             'TelegramUIFramework.framework', 'WidgetRuntimeFramework.framework']
 ```
 
-The `--expect-sha256 6b52630744b2f2d8f842db9a8a6cbb752692c885214ef1662db893574f1b3ff0` check exited
+The `--expect-sha256 a50e2310da47d8c2dee39692453ff0b8710457734808ab328eaef5f979dc1234` check exited
 0. Reading the same IPA's `Payload/Telegram.app/Info.plist` with `plistlib` also found 59 keys and:
 
 ```
 UIDesignRequiresCompatibility = True
 MinimumOSVersion = 15.0
+CFBundleVersion = 37966
 ```
 
 This confirms the CI's findings from outside CI: same bytes, same hash, same bundle identity, a thin
@@ -210,15 +227,15 @@ frameworks are the client's own; there is no `WebUI`/Mini Apps extension.
 These are the honest gaps. CI is a macOS host; none of it runs a signed-in client on a device, and
 no simulator or device was available while preparing this build.
 
-1. **Installation on the iPhone 8 Plus.** The IPA has never been installed. Installation depends on
-   the jailbreak's installer (TrollStore Lite or AppSync Unified) and on the device's iOS build; a
-   CI runner cannot exercise either. What is known: the archive is a well-formed `Payload/*.app`
-   IPA, the executable is arm64, the deployment target is 15.0, and the signature is the fake
-   self-signed one the installer must bypass.
+1. **Installation on the iPhone 8 Plus.** The IPA has never been installed by CI. Installation
+   depends on the jailbreak's installer (TrollStore Lite or AppSync Unified) and on the device's
+   iOS build; a CI runner cannot exercise either. What is known: the archive is a well-formed
+   `Payload/*.app` IPA, the executable is arm64, the deployment target is 15.0, and the signature is
+   the fake self-signed one the installer must bypass.
 2. **Runtime Mini Apps behaviour.** The gate is proven present in the binary and its decisions are
    unit-tested, but nobody has opened a bot with an "Open app" button, a game, an attachment-menu
-   bot or a `?startapp=` deep link on a device and watched it refuse. Static presence plus unit
-   tests is the strongest claim the current evidence supports.
+   bot or a `?startapp=` deep link on a device with this build and watched it refuse. Static
+   presence plus unit tests is the strongest claim the current evidence supports.
 3. **Voice and video calls.** The call code, CallKit configuration and audio-session handling are
    upstream's and were not modified, but no call was placed with this build.
 4. **Push notifications and background calls.** Impossible for this IPA, not merely untested: it
@@ -227,10 +244,14 @@ no simulator or device was available while preparing this build.
    the app runs are unaffected. A working setup needs your own Apple Developer team, an
    APNs-enabled provisioning profile, real signing in the workflow, and a server that sends to the
    resulting token.
-5. **Cold-start performance on an A11.** The A11 defaults are compiled in
-   (`compressedEmojiCache`, `disableBackgroundAnimation`, `disableImageContentAnalysis`,
-   `disableLanguageRecognition`), but no device measurement exists. Treat the tuning as a
-   configured default, not a measured win.
+5. **Cold-start performance, overheating and the A11 defaults on a device.** The defaults are
+   compiled in (`compressedEmojiCache`, `disableImageContentAnalysis`, `disableLanguageRecognition`,
+   and always-on Power Saving via `a11PowerSavingEnabled`), but no device measurement exists. The
+   Power Saving lock forces `alwaysPowerSavingDefault` on every decode and default; whether that
+   reduces heat on the iPhone 8 Plus, what the Power Saving screen shows at runtime, and whether
+   any remaining Telegram code path still causes heat are all unverified. `disableBackgroundAnimation`
+   is left on in the defaults, but upstream does not read that field anywhere in this version, so it
+   is not counted as an optimisation. Treat the tuning as configured defaults, not measured wins.
 6. **The rendered Telegram 12 look and liquid-glass removal.** No screenshot or recorded frame from
    a device or simulator was evaluated. The unit test pins `liquidGlassEnabled = false`, the
    shipped `Info.plist` contains `UIDesignRequiresCompatibility = True`, and the code paths for
@@ -258,7 +279,7 @@ or, on any OS with Python 3, run the inspection used above:
 
 ```sh
 python3 tools/inspect_ipa.py ClassicMessenger.ipa \
-  --expect-sha256 6b52630744b2f2d8f842db9a8a6cbb752692c885214ef1662db893574f1b3ff0
+  --expect-sha256 a50e2310da47d8c2dee39692453ff0b8710457734808ab328eaef5f979dc1234
 ```
 
 It exits non-zero unless the archive holds exactly one `Payload/*.app`, its executable is a thin
