@@ -11,6 +11,7 @@ import TelegramPresentationData
 import TelegramCallsUI
 import TelegramAudio
 import TelegramUIPreferences
+import ClassicMessengerPolicy
 import TelegramStringFormatting
 import AccountContext
 import TextSelectionNode
@@ -1316,7 +1317,7 @@ public final class SharedAccountContextImpl: SharedAccountContext {
                 guard let self, case let .user(user) = peer else {
                     return
                 }
-                if user.isPremium {
+                if user.isPremium && !ClassicMessengerPolicy.a11PowerSavingEnabled {
                     let _ = updateMediaDownloadSettingsInteractively(accountManager: self.accountManager, { settings in
                         var settings = settings
                         settings.energyUsageSettings.loopEmoji = true

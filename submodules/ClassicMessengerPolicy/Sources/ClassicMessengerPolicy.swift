@@ -48,6 +48,13 @@ public enum ClassicMessengerPolicy {
         return !self.liquidGlassEnabled
     }
 
+    /// The single switch that pins Telegram's own Power Saving profile to "Always" for the
+    /// iPhone 8 Plus (A11). Like the switches above it is a `let`: `EnergyUsageSettings` forces
+    /// the power-saving profile on every read, so video/GIF autoplay, sticker and emoji looping,
+    /// full translucency/blur, background work extension and background autodownload stay off
+    /// regardless of stored settings, the premium import or the Settings switches.
+    public static let a11PowerSavingEnabled = true
+
     /// Schemes the app may route. `http`/`https` reach Safari or Telegram's own web pages,
     /// `tg` (and the app-specific scheme) reach the deep-link resolver, and `tel`, `mailto` and
     /// `calshow` are ordinary system hand-offs.

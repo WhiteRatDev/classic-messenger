@@ -395,9 +395,12 @@ jobs:
           **What this build is**
 
           Telegram's own client at version $APP_VERSION, rebuilt with the Telegram 12 interface, Mini Apps
-          disabled at every WebView boundary, and settings tuned for the A11/iPhone 8 Plus. Voice and video
-          calls, chats, channels and groups are present. Push notifications and background calls need an
-          Apple Developer signing identity and APNs, which this unsigned build does not have.
+          disabled at every WebView boundary, liquid glass replaced by flat surfaces, and Telegram's Power
+          Saving profile locked to "Always" for the A11/iPhone 8 Plus (no video/GIF autoplay, no looping
+          stickers or emoji, no blur/translucency effects, no background work extension or background
+          autodownload). Voice and video calls, chats, channels and groups are present. Push notifications
+          and background calls need an Apple Developer signing identity and APNs, which this unsigned build
+          does not have.
 
           Build provenance and the full verification report: \`BUILD-INFO.txt\` in the workflow artifacts, and
           \`docs/verification.md\` in the repository.

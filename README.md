@@ -34,6 +34,10 @@ require, for people who want the older interface on a device Apple no longer upd
   the send button, reaction and badge plates, the recording blob, the call status bar) is drawn as
   a flat, opaque Telegram 12 surface, and `UIDesignRequiresCompatibility` keeps iOS 26's own design
   out of the app. See [Liquid glass is removed](#liquid-glass-is-removed).
+- **Always-on Power Saving** — Telegram's own Power Saving profile is locked on for the A11: no
+  video/GIF autoplay, no looping stickers or emoji, no translucency/blur effects, no background
+  work extension and no background autodownload. See
+  [Performance on the iPhone 8 Plus](#performance-on-the-iphone-8-plus).
 - **A single, fail-closed URL router** — see [Mini Apps](#mini-apps-are-disabled).
 
 ## What is limited or unavailable, and why
@@ -122,10 +126,10 @@ commit cannot consume an hour of runner time (or publish a Release) by accident.
 What the run does, in order:
 
 1. Checks out the repository and every submodule, and fails loudly if one did not resolve.
-2. Runs the policy XCTest suite with SwiftPM (`submodules/ClassicMessengerPolicy`, 15 tests):
+2. Runs the policy XCTest suite with SwiftPM (`submodules/ClassicMessengerPolicy`, 16 tests):
    ordinary links and deep links must pass, Mini App launch markers and unknown schemes must be
-   blocked, every WebView launch kind must be refused, and the Mini Apps and liquid-glass switches
-   must stay off. Seconds, not minutes.
+   blocked, every WebView launch kind must be refused, the Mini Apps and liquid-glass switches
+   must stay off, and A11 power saving must stay on. Seconds, not minutes.
 3. Copies the tree to `/Users/Shared/classic-messenger` — a path that does not change between
    runs, so compiled-in source paths and Bazel action keys are stable.
 4. Writes the build configuration from `build-system/appstore-configuration.json`, replacing the
@@ -206,14 +210,15 @@ workflow says so explicitly if it cannot.
 
 | Path | Change |
 | --- | --- |
-| `submodules/ClassicMessengerPolicy/` | New module: the URL policy, the Mini Apps switch, and its XCTest suite (Bazel + SwiftPM) |
+| `submodules/ClassicMessengerPolicy/` | New module: the URL policy, the Mini Apps, liquid-glass and A11 power-saving switches, and its XCTest suite (Bazel + SwiftPM) |
 | `submodules/WebUI/Sources/WebAppController.swift` | The WebView factory refuses |
 | `submodules/TelegramUI/Sources/ChatControllerOpenWebApp.swift` | `openWebAppImpl` and `presentBotApp` refuse |
 | `submodules/TelegramUI/Sources/ChatController.swift` | Playing a game refuses |
 | `submodules/TelegramUI/Sources/ChatControllerOpenAttachmentMenu.swift` | Attachment-menu Mini Apps refuse |
 | `submodules/TelegramUI/Sources/OpenUrl.swift` | The router gate |
-| `submodules/TelegramUI/Sources/SharedAccountContext.swift` | Forces the Telegram 12 chat list and Settings tab |
-| `submodules/TelegramUIPreferences/Sources/ExperimentalUISettings.swift` | A11 defaults on: compressed emoji cache, no background animation, no image-content analysis, no language recognition |
+| `submodules/TelegramUI/Sources/SharedAccountContext.swift` | Forces the Telegram 12 chat list and Settings tab; skips the premium import that would re-enable looping emoji |
+| `submodules/TelegramUIPreferences/Sources/MediaAutoDownloadSettings.swift` | Locks Telegram's Power Saving profile to "Always" (`EnergyUsageSettings.alwaysPowerSavingDefault`) in both the defaults and the decoder |
+| `submodules/TelegramUIPreferences/Sources/ExperimentalUISettings.swift` | A11 defaults on: compressed emoji cache, no image-content analysis, no language recognition |
 | `submodules/TelegramUI/Components/GlassBackgroundComponent/` | The central glass renderer draws a flat opaque fill; glass shadows, sheen, rims and shape merging are off |
 | `submodules/TelegramUI/Components/StaticGlassBackground/` | The per-message pre-rendered glass images are replaced by flat fills |
 | `submodules/TelegramUI/Components/ButtonComponent/`, `.../Chat/ChatTextInputActionButtonsNode/`, `.../ChatTextInputMediaRecordingButton/` | No glass button sheen, no glass send button, no glass recording blob |
@@ -227,13 +232,22 @@ Everything else is upstream.
 
 ## Performance on the iPhone 8 Plus
 
-The client is upstream's; the A11 tuning is a set of defaults, each still reachable from Debug
-Settings:
+The client is upstream's; the A11 tuning is:
 
+- **Telegram Power Saving locked to "Always"** — `ClassicMessengerPolicy.a11PowerSavingEnabled` is
+  `true`, and `EnergyUsageSettings` returns the power-saving profile (`activationThreshold: 96`,
+  all seven switches off, see `alwaysPowerSavingDefault`) from both its defaults and its decoder.
+  Old stored settings, the server, the premium import or the Power Saving switches cannot turn heavy
+  work back on; the screen shows "Always" with its switches disabled. This turns off video and GIF
+  autoplay, looping stickers and emoji (including animated avatars and emoji in chat lists and
+  message text), full translucency/blur and dust effects, background work extension and
+  autodownload while in the background.
 - `compressedEmojiCache` on — emoji render from a compressed cache instead of being decoded per
-  size.
-- `disableBackgroundAnimation` on — no animated chat-list background.
-- `disableImageContentAnalysis`, `disableLanguageRecognition` on — no per-photo CPU passes.
+  size (a Debug Settings toggle).
+- `disableImageContentAnalysis`, `disableLanguageRecognition` on — no per-photo CPU passes (Debug
+  Settings toggles). `disableBackgroundAnimation` is also left on in the defaults, but upstream
+  does not read that field anywhere in this version; it does not claim to disable any chat-list
+  background animation.
 - No extra background work was added: no watchdog, no polling, no analytics hooks.
 
 ## Licence and attribution

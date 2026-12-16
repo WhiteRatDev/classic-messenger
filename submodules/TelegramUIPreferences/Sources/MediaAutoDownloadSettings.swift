@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 import SwiftSignalKit
 import TelegramCore
+import ClassicMessengerPolicy
 
 public enum MediaAutoDownloadNetworkType {
     case wifi
@@ -273,7 +274,24 @@ public struct EnergyUsageSettings: Codable, Equatable {
         case autodownloadInBackground
     }
     
+    /// Classic Messenger: Telegram's Power Saving profile pinned to "on always" (threshold 96, which
+    /// `automaticEnergyUsageShouldBeOn` treats as always). Used instead of the upstream defaults when
+    /// `ClassicMessengerPolicy.a11PowerSavingEnabled` is true.
+    public static let alwaysPowerSavingDefault: EnergyUsageSettings = EnergyUsageSettings(
+        activationThreshold: 96,
+        autoplayVideo: false,
+        autoplayGif: false,
+        loopStickers: false,
+        loopEmoji: false,
+        fullTranslucency: false,
+        extendBackgroundWork: false,
+        autodownloadInBackground: false
+    )
+    
     public static let `default`: EnergyUsageSettings = {
+        if ClassicMessengerPolicy.a11PowerSavingEnabled {
+            return EnergyUsageSettings.alwaysPowerSavingDefault
+        }
         var length: Int = 4
         var cpuCount: UInt32 = 0
         sysctlbyname("hw.ncpu", &cpuCount, &length, nil, 0)
@@ -336,6 +354,13 @@ public struct EnergyUsageSettings: Codable, Equatable {
     }
     
     public init(from decoder: Decoder) throws {
+        if ClassicMessengerPolicy.a11PowerSavingEnabled {
+            // Classic Messenger: force Power Saving to "Always" on every read, so settings stored by
+            // an older build, a reused container, the premium import or the Settings switches cannot
+            // turn autoplay, looping, blur or background work back on.
+            self = EnergyUsageSettings.alwaysPowerSavingDefault
+            return
+        }
         let container = try decoder.container(keyedBy: CodingKeys.self)
         
         self.activationThreshold = try container.decodeIfPresent(Int32.self, forKey: .activationThreshold) ?? EnergyUsageSettings.default.activationThreshold

@@ -95,6 +95,10 @@ final class ClassicMessengerPolicyTests: XCTestCase {
         XCTAssertTrue(ClassicMessengerPolicy.blocksLiquidGlass)
     }
 
+    func testA11PowerSavingIsEnabled() {
+        XCTAssertTrue(ClassicMessengerPolicy.a11PowerSavingEnabled)
+    }
+
     func testEveryWebViewLaunchKindIsBlocked() {
         XCTAssertTrue(ClassicMessengerPolicy.blocksLaunch(.botApp))
         XCTAssertTrue(ClassicMessengerPolicy.blocksLaunch(.game))
